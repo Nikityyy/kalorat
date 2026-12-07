@@ -228,7 +228,7 @@ class ProductLookupService {
   /// CORS preflight round trip.
   Map<String, String> get _headers => kIsWeb
       ? const <String, String>{}
-      : {'User-Agent': 'Kalorat/${AppVersion.name} (https://nikity.is-a.dev)'};
+      : {'User-Agent': 'Kalorat/${AppVersion.name} (https://nikitaberger.com)'};
 
   /// Raised when the way a product is read changes, so cached products are
   /// read again (2: drinks with a unit of g, see FoodProduct._isLiquid).

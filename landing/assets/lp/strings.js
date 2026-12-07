@@ -124,7 +124,7 @@ window.KALORAT_STRINGS = {
     'get.ios.4': 'Als Web-App öffnen eingeschaltet lassen und auf Hinzufügen tippen.',
     'get.iphone.a': 'Web-App öffnen',
     'get.qr': 'Am Computer? Scanne den Code mit der Handykamera, dann öffnet sich diese Seite dort.',
-    'get.qr.alt': 'QR-Code für nikity.is-a.dev/kalorat',
+    'get.qr.alt': 'QR-Code für nikitaberger.com/kalorat',
     'get.rel': '{v} · {mb} MB · {d}',
 
     'foot.by': 'Gemacht von',

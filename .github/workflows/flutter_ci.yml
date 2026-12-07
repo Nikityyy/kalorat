@@ -92,8 +92,6 @@ jobs:
         mkdir -p _site/assets
         cp -r assets/* _site/assets/ 2>/dev/null || true
         cp -r landing/assets/* _site/assets/ 2>/dev/null || true
-        # Custom domain
-        echo "nikity.is-a.dev" > _site/CNAME
         # Prevent Jekyll processing (important for Flutter assets)
         touch _site/.nojekyll
 
