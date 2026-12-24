@@ -2,16 +2,16 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
 
+# Every branch is tested and gives an iPhone app; only main goes live.
 # Pushes to main queue up and always finish (a run cancelled while it uploads
-# a release would leave a half-published "latest" release); only superseded
-# pull request runs are cancelled.
+# a release would leave a half-published "latest" release); superseded runs of
+# other branches are cancelled.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || 'pages' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.ref == 'refs/heads/main' && 'pages' || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Permissions for GitHub Pages deployment
 permissions:
@@ -176,8 +176,8 @@ jobs:
 
   # — Job 4: Build the iPhone app —
   # Not signed by Apple: SideStore signs it on the phone with the user's own
-  # Apple account. Pull requests build it too, so a change that breaks the
-  # iPhone app shows before it is merged.
+  # Apple account. Other branches build it too, so a change that breaks the
+  # iPhone app shows before it goes live.
   build-ipa:
     needs: test
     runs-on: macos-26
