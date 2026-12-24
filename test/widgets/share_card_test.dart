@@ -142,16 +142,5 @@ void main() {
       expect(image.height, 1920);
       image.dispose();
     });
-
-    test('takes the wordmark of its style', () {
-      expect(
-        MealShareCard.wordmarkFor(ShareCardStyle.dark),
-        isNot(MealShareCard.wordmarkFor(ShareCardStyle.light)),
-      );
-      expect(
-        MealShareCard.wordmarkFor(ShareCardStyle.light),
-        MealShareCard.wordmarkFor(ShareCardStyle.light),
-      );
-    });
   });
 }

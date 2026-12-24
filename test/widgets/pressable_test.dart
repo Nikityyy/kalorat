@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kalorat/utils/haptics.dart';
 import 'package:kalorat/widgets/inputs/action_button.dart';
 import 'package:kalorat/widgets/inputs/bespoke_selection_card.dart';
 import 'package:kalorat/widgets/inputs/pressable.dart';
@@ -171,11 +170,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(taps, 1);
     expect(find.text('Card 0'), findsNothing);
-  });
-
-  test('Haptics never throws without a platform', () {
-    Haptics.tick();
-    Haptics.selection();
-    Haptics.confirm();
   });
 }

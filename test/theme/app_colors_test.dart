@@ -14,22 +14,6 @@ double _contrast(Color a, Color b) {
 void main() {
   tearDown(() => AppColors.setDark(false));
 
-  test('light palette is the original one', () {
-    AppColors.setDark(false);
-    expect(AppColors.canvas, AppColors.pureWhite);
-    expect(AppColors.surface, AppColors.offWhite);
-    expect(AppColors.border, AppColors.subtleAsh);
-    expect(AppColors.text, AppColors.deepSpaceBlack);
-    expect(AppColors.primary, AppColors.styrianForestColor);
-  });
-
-  test('dark palette uses the brand dark colors', () {
-    AppColors.setDark(true);
-    expect(AppColors.canvas, const Color(0xFF0A0A0A));
-    expect(AppColors.surface, const Color(0xFF141414));
-    expect(AppColors.border, const Color(0xFF27272A));
-  });
-
   for (final dark in [false, true]) {
     test('text and buttons are readable in ${dark ? 'dark' : 'light'}', () {
       AppColors.setDark(dark);

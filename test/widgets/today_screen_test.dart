@@ -37,54 +37,55 @@ Widget _harness(
 void main() {
   tearDown(() => AppColors.setDark(false));
 
-  testWidgets('TodayStatsGrid and StreakStrip fit narrow phone at 1.5x text scale', (
-    tester,
-  ) async {
-    for (final dark in [false, true]) {
-      AppColors.setDark(dark);
-      await tester.pumpWidget(
-        _harness(
-          width: 320,
-          textScale: 1.5,
-          Column(
-            children: [
-              StreakStrip(
-                data: StreakData(
-                  streak: 19,
-                  last7DaysPresence: const [
-                    true,
-                    true,
-                    true,
-                    false,
-                    true,
-                    true,
-                    true,
-                  ],
+  testWidgets(
+    'TodayStatsGrid and StreakStrip fit narrow phone at 1.5x text scale',
+    (tester) async {
+      for (final dark in [false, true]) {
+        AppColors.setDark(dark);
+        await tester.pumpWidget(
+          _harness(
+            width: 320,
+            textScale: 1.5,
+            Column(
+              children: [
+                StreakStrip(
+                  data: StreakData(
+                    streak: 19,
+                    last7DaysPresence: const [
+                      true,
+                      true,
+                      true,
+                      false,
+                      true,
+                      true,
+                      true,
+                    ],
+                  ),
+                  language: 'en',
                 ),
-                language: 'en',
-              ),
-              const TodayStatsGrid(
-                eaten: 1840,
-                calorieTarget: 2100,
-                protein: 148,
-                proteinTarget: 160,
-                carbs: 235,
-                carbTarget: 220,
-                fats: 64,
-                fatTarget: 70,
-                isToday: true,
-              ),
-            ],
+                const TodayStatsGrid(
+                  eaten: 1840,
+                  calorieTarget: 2100,
+                  protein: 148,
+                  proteinTarget: 160,
+                  carbs: 235,
+                  carbTarget: 220,
+                  fats: 64,
+                  fatTarget: 70,
+                  isToday: true,
+                ),
+              ],
+            ),
           ),
-        ),
-      );
-      expect(tester.takeException(), isNull);
-      expect(find.textContaining('19d streak'), findsOneWidget);
-      expect(find.textContaining('1840'), findsOneWidget);
-      expect(find.textContaining('260 kcal left'), findsOneWidget);
-      expect(find.textContaining('15 g over'), findsOneWidget);
-    }
-  });
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('19d streak'), findsOneWidget);
+        expect(find.textContaining('1840'), findsOneWidget);
+        expect(find.textContaining('260 kcal left'), findsOneWidget);
+        expect(find.textContaining('15 g over'), findsOneWidget);
+      }
+    },
+  );
 
   testWidgets('compact DayRidge renders cleanly below TodayStatsGrid', (
     tester,

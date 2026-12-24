@@ -61,7 +61,10 @@ Uint8List _syntheticHeicWithDate(String exifDate) {
 
   final ftyp = _box('ftyp', [
     ...ascii.encode('heic'),
-    0, 0, 0, 0,
+    0,
+    0,
+    0,
+    0,
     ...ascii.encode('mif1heic'),
   ]);
   final infe = _fullBox('infe', 2, 0, [
@@ -110,12 +113,18 @@ Uint8List _syntheticHeicWith64BitFreeBox(String exifDate) {
   final view = shifted.buffer.asByteData();
   while (mdatPos + 8 <= shifted.length) {
     final len = view.getUint32(mdatPos, Endian.big);
-    if (ascii.decode(shifted.sublist(mdatPos + 4, mdatPos + 8)) == 'mdat') break;
+    if (ascii.decode(shifted.sublist(mdatPos + 4, mdatPos + 8)) == 'mdat') {
+      break;
+    }
     mdatPos += len;
   }
   // Last 8 bytes of meta are extOffset (4B) + extLength (4B).
   final extOffsetPos = mdatPos - 8;
-  view.setUint32(extOffsetPos, view.getUint32(extOffsetPos, Endian.big) + 16, Endian.big);
+  view.setUint32(
+    extOffsetPos,
+    view.getUint32(extOffsetPos, Endian.big) + 16,
+    Endian.big,
+  );
   return shifted;
 }
 
@@ -139,10 +148,19 @@ void main() {
 
     final over4Gb = Uint8List.fromList([
       ...heic.sublist(0, heic[3]),
-      0, 0, 0, 1,
+      0,
+      0,
+      0,
+      1,
       ...ascii.encode('free'),
-      0, 0, 0, 1,
-      0, 0, 0, 32,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      32,
       ...heic.sublist(heic[3]),
     ]);
     expect(photoTakenAt(over4Gb), isNull);
