@@ -41,7 +41,7 @@ flutter pub get
 flutter run
 ```
 
-The app talks to my Supabase project for sign-in and sync. For your own, run [supabase/schema.sql](supabase/schema.sql) in its SQL editor and change the URL and key in [lib/main.dart](lib/main.dart).
+The app talks to my Supabase project for sign-in and sync. For your own, run [supabase/schema.sql](supabase/schema.sql) in its SQL editor and change the URL and key in [lib/main.dart](lib/main.dart). For the login on iPhones, add `kalorat://login` to its redirect URLs.
 
 ## Find your way around
 

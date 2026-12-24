@@ -98,5 +98,13 @@ drop policy if exists "own tombstones" on public.sync_tombstones;
 create policy "own tombstones" on public.sync_tombstones for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
+-- "Delete account" in the settings: removes the signed-in user, and with them
+-- every row above.
+create or replace function public.delete_user() returns void
+  language sql security definer set search_path = ''
+  as $$ delete from auth.users where id = (select auth.uid()); $$;
+revoke execute on function public.delete_user() from public, anon;
+grant execute on function public.delete_user() to authenticated;
+
 -- Makes the new columns known to the API at once.
 notify pgrst, 'reload schema';
