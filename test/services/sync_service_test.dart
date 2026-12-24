@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kalorat/models/models.dart';
 import 'package:kalorat/services/sync_service.dart';
 
 void main() {
@@ -38,16 +41,19 @@ void main() {
       );
     });
 
-    test('uses cloud value for established local accounts without sync time', () {
-      expect(
-        shouldUseCloudActivityLevel(
-          localUserIsGuest: false,
-          localLastSyncTimestamp: null,
-          cloudProfileUpdatedAt: lastSync,
-        ),
-        isTrue,
-      );
-    });
+    test(
+      'uses cloud value for established local accounts without sync time',
+      () {
+        expect(
+          shouldUseCloudActivityLevel(
+            localUserIsGuest: false,
+            localLastSyncTimestamp: null,
+            cloudProfileUpdatedAt: lastSync,
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 
   test('conflicts use strict last-write-wins semantics', () {
@@ -89,7 +95,9 @@ void main() {
     });
 
     test('downloads a row whose cloud timestamp is unreadable', () {
-      final ids = idsNeedingDownload([row('same', null)], (r) => local[r['id']]);
+      final ids = idsNeedingDownload([
+        row('same', null),
+      ], (r) => local[r['id']]);
       expect(ids, ['same']);
     });
 
@@ -126,6 +134,56 @@ void main() {
       }
       expect(tryParseInstant(null), isNull);
       expect(tryParseInstant('not a date'), isNull);
+    });
+  });
+
+  group('a meal in the cloud', () {
+    final meal = MealModel(
+      id: '1',
+      timestamp: DateTime(2026, 7, 10, 12, 30),
+      photoPaths: const ['photo_1'],
+      mealName: 'Pasta',
+      calories: 640,
+      vitamins: const {'c': 12},
+      analysisConfidence: 0.8,
+      analysisNote: 'Sauce guessed',
+      caloriesMin: 560,
+      caloriesMax: 720,
+      components: const [
+        MealComponent(
+          name: 'Pasta',
+          grams: 250,
+          kcalPer100g: 150,
+          proteinPer100g: 5,
+          carbsPer100g: 28,
+          fatsPer100g: 2,
+        ),
+      ],
+      updatedAt: DateTime.utc(2026, 7, 10, 11),
+    );
+    // As it travels: every number may come back as a whole one.
+    Map<String, dynamic> row() =>
+        jsonDecode(jsonEncode(mealToRow('user', meal))) as Map<String, dynamic>;
+
+    test('comes back on another device with all it had but its photo', () {
+      final back = mealFromRow(row());
+      expect(back.photoPaths, isEmpty);
+      expect(
+        back
+            .copyWith(photoPaths: meal.photoPaths, updatedAt: meal.updatedAt)
+            .toJson(),
+        meal.toJson(),
+      );
+    });
+
+    test('keeps the details of this device where the table has no columns', () {
+      final old = row()
+        ..removeWhere((key, _) => mealDetailColumns.contains(key));
+      final back = mealFromRow(old..['calories'] = 700, local: meal);
+      expect(back.calories, 700);
+      expect(back.components!.single.name, 'Pasta');
+      expect(back.analysisNote, 'Sauce guessed');
+      expect(back.photoPaths, ['photo_1']);
     });
   });
 }

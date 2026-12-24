@@ -88,6 +88,103 @@ bool shouldUseCloudActivityLevel({
   return cloudProfileUpdatedAt.toUtc().isAfter(localLastSyncTimestamp.toUtc());
 }
 
+/// Columns the meals table got later (supabase/schema.sql). A project
+/// without them keeps syncing the rest.
+const mealDetailColumns = [
+  'components',
+  'analysis_confidence',
+  'analysis_note',
+  'calories_min',
+  'calories_max',
+];
+
+/// A meal as a row of the meals table. Photos stay on the device.
+Map<String, dynamic> mealToRow(String userId, MealModel meal) => {
+  'id': meal.id,
+  'user_id': userId,
+  'timestamp': meal.timestamp.toIso8601String(),
+  'meal_name': meal.mealName,
+  'calories': meal.calories,
+  'protein': meal.protein,
+  'carbs': meal.carbs,
+  'fats': meal.fats,
+  'vitamins': meal.vitamins,
+  'minerals': meal.minerals,
+  'is_pending': meal.isPending,
+  'is_manual_entry': meal.isManualEntry,
+  'is_calorie_override': meal.isCalorieOverride,
+  'portion_multiplier': meal.portionMultiplier,
+  'portion_unit': meal.portionUnit,
+  'quantity_per_unit': meal.quantityPerUnit,
+  'calories_per_100g': meal.caloriesPer100g,
+  'protein_per_100g': meal.proteinPer100g,
+  'carbs_per_100g': meal.carbsPer100g,
+  'fats_per_100g': meal.fatsPer100g,
+  'meal_context': meal.mealContext,
+  'components': meal.components?.map((c) => c.toMap()).toList(),
+  'analysis_confidence': meal.analysisConfidence,
+  'analysis_note': meal.analysisNote,
+  'calories_min': meal.caloriesMin,
+  'calories_max': meal.caloriesMax,
+  'updated_at': meal.updatedAt.toUtc().toIso8601String(),
+};
+
+/// The meal in a row of the meals table. What the cloud does not keep (the
+/// photos, and the details where the columns are missing) comes from [local].
+MealModel mealFromRow(Map<String, dynamic> row, {MealModel? local}) {
+  double? number(String key) => (row[key] as num?)?.toDouble();
+  Map<String, double>? amounts(String key) => (row[key] as Map?)?.map(
+    (name, amount) => MapEntry('$name', (amount as num).toDouble()),
+  );
+  final hasDetails = row.containsKey('components');
+  return MealModel(
+    id: row['id'],
+    timestamp: wallClock(DateTime.parse(row['timestamp'])),
+    photoPaths: local?.photoPaths ?? [],
+    mealName: row['meal_name'] ?? '',
+    calories: number('calories') ?? 0,
+    protein: number('protein') ?? 0,
+    carbs: number('carbs') ?? 0,
+    fats: number('fats') ?? 0,
+    vitamins: amounts('vitamins'),
+    minerals: amounts('minerals'),
+    isPending: row['is_pending'] ?? false,
+    isManualEntry: row['is_manual_entry'] ?? false,
+    isCalorieOverride: row['is_calorie_override'] ?? false,
+    portionMultiplier: number('portion_multiplier') ?? 1.0,
+    portionUnit: row['portion_unit'] ?? 'serving',
+    quantityPerUnit: number('quantity_per_unit') ?? 1.0,
+    caloriesPer100g: number('calories_per_100g'),
+    proteinPer100g: number('protein_per_100g'),
+    carbsPer100g: number('carbs_per_100g'),
+    fatsPer100g: number('fats_per_100g'),
+    mealContext: row['meal_context'] as String?,
+    components: hasDetails
+        ? MealComponent.listFromMaps(row['components'])
+        : local?.components,
+    analysisConfidence: hasDetails
+        ? number('analysis_confidence')
+        : local?.analysisConfidence,
+    analysisNote: hasDetails
+        ? row['analysis_note'] as String?
+        : local?.analysisNote,
+    caloriesMin: hasDetails ? number('calories_min') : local?.caloriesMin,
+    caloriesMax: hasDetails ? number('calories_max') : local?.caloriesMax,
+    updatedAt: tryParseInstant(row['updated_at']),
+  );
+}
+
+Map<String, dynamic> weightToRow(String userId, WeightModel weight) => {
+  'id': '${userId}_${_dateKey(weight.date)}',
+  'user_id': userId,
+  'date': weight.date.toIso8601String(),
+  'weight': weight.weight,
+  'note': weight.note,
+  'updated_at': weight.updatedAt.toUtc().toIso8601String(),
+};
+
+String _dateKey(DateTime date) => date.toIso8601String().split('T').first;
+
 /// Cloud sync service using Supabase PostgreSQL.
 /// Handles bidirectional sync between local Hive storage and Supabase.
 class SyncService {
@@ -112,30 +209,15 @@ class SyncService {
     }
 
     // 1. Bulk Sync Meals to Supabase
-    final meals = _db.getAllMeals();
-    if (meals.isNotEmpty) {
-      final mealsData = meals.map((meal) => _mealData(userId, meal)).toList();
-
-      await _client.from('meals').upsert(mealsData);
-    }
+    await _upsertMeals(userId, _db.getAllMeals());
 
     // 2. Bulk Sync Weights (Delta sync) to Supabase
     final weights = _db.getAllWeights();
     final pendingWeights = weights.where((w) => w.isPending).toList();
     if (pendingWeights.isNotEmpty) {
-      final weightsData = pendingWeights.map((weight) {
-        final dateKey = weight.date.toIso8601String().split('T')[0];
-        return {
-          'id': '${userId}_$dateKey',
-          'user_id': userId,
-          'date': weight.date.toIso8601String(),
-          'weight': weight.weight,
-          'note': weight.note,
-          'updated_at': weight.updatedAt.toIso8601String(),
-        };
-      }).toList();
-
-      await _client.from('weights').upsert(weightsData);
+      await _client.from('weights').upsert([
+        for (final weight in pendingWeights) weightToRow(userId, weight),
+      ]);
       final updatedWeights = pendingWeights
           .map((w) => w.copyWith(isPending: false))
           .toList();
@@ -243,10 +325,7 @@ class SyncService {
 
     // 1. Fetch and batch merge meals. A light index first, then full rows for
     // the ones that changed.
-    final mealIndex = await _client
-        .from('meals')
-        .select('id, updated_at')
-        .eq('user_id', userId);
+    final mealIndex = await _allRows('meals', 'id, updated_at', userId);
     final mealIds = idsNeedingDownload(
       mealIndex,
       (row) => _db.getMealById(row['id'] as String)?.updatedAt,
@@ -255,20 +334,13 @@ class SyncService {
 
     final List<MealModel> mealsToSave = [];
     for (final mealData in mealsData) {
-      final cloudMeal = _mealFromSupabase(mealData);
-      final localMeal = _db.getMealById(cloudMeal.id);
+      final localMeal = _db.getMealById(mealData['id'] as String);
+      final cloudMeal = mealFromRow(mealData, local: localMeal);
       if (localMeal != null &&
           !shouldReplaceVersion(cloudMeal.updatedAt, localMeal.updatedAt)) {
         continue;
       }
-      MealModel finalMeal = cloudMeal;
-
-      // Preserve local photo paths if they exist
-      if (localMeal != null && localMeal.photoPaths.isNotEmpty) {
-        finalMeal = cloudMeal.copyWith(photoPaths: localMeal.photoPaths);
-      }
-
-      mealsToSave.add(finalMeal);
+      mealsToSave.add(cloudMeal);
     }
 
     if (mealsToSave.isNotEmpty) {
@@ -276,10 +348,11 @@ class SyncService {
     }
 
     // 2. Fetch and batch merge weights the same way
-    final weightIndex = await _client
-        .from('weights')
-        .select('id, date, updated_at')
-        .eq('user_id', userId);
+    final weightIndex = await _allRows(
+      'weights',
+      'id, date, updated_at',
+      userId,
+    );
     final weightIds = idsNeedingDownload(weightIndex, (row) {
       final date = DateTime.tryParse(row['date'] as String? ?? '');
       return date == null ? null : _db.getWeightByDate(date)?.updatedAt;
@@ -360,38 +433,6 @@ class SyncService {
     }
   }
 
-  MealModel _mealFromSupabase(Map<String, dynamic> data) {
-    return MealModel(
-      id: data['id'],
-      timestamp: wallClock(DateTime.parse(data['timestamp'])),
-      photoPaths: [], // Photos are local-only
-      mealName: data['meal_name'] ?? '',
-      calories: (data['calories'] as num?)?.toDouble() ?? 0,
-      protein: (data['protein'] as num?)?.toDouble() ?? 0,
-      carbs: (data['carbs'] as num?)?.toDouble() ?? 0,
-      fats: (data['fats'] as num?)?.toDouble() ?? 0,
-      vitamins: data['vitamins'] != null
-          ? Map<String, double>.from(data['vitamins'])
-          : null,
-      minerals: data['minerals'] != null
-          ? Map<String, double>.from(data['minerals'])
-          : null,
-      isPending: data['is_pending'] ?? false,
-      isManualEntry: data['is_manual_entry'] ?? false,
-      isCalorieOverride: data['is_calorie_override'] ?? false,
-      portionMultiplier:
-          (data['portion_multiplier'] as num?)?.toDouble() ?? 1.0,
-      portionUnit: data['portion_unit'] ?? 'serving',
-      quantityPerUnit: (data['quantity_per_unit'] as num?)?.toDouble() ?? 1.0,
-      caloriesPer100g: (data['calories_per_100g'] as num?)?.toDouble(),
-      proteinPer100g: (data['protein_per_100g'] as num?)?.toDouble(),
-      carbsPer100g: (data['carbs_per_100g'] as num?)?.toDouble(),
-      fatsPer100g: (data['fats_per_100g'] as num?)?.toDouble(),
-      mealContext: data['meal_context'] as String?,
-      updatedAt: tryParseInstant(data['updated_at']),
-    );
-  }
-
   WeightModel _weightFromSupabase(Map<String, dynamic> data) {
     return WeightModel(
       date: wallClock(DateTime.parse(data['date'])),
@@ -414,7 +455,7 @@ class SyncService {
     try {
       final current = _db.getMealById(meal.id) ?? meal;
       if (await _canUpsert(userId, 'meal', meal.id, current.updatedAt)) {
-        await _client.from('meals').upsert(_mealData(userId, current));
+        await _upsertMeals(userId, [current]);
       }
       await _db.removeFromSyncQueue('meal_upsert', meal.id);
       return true;
@@ -427,7 +468,7 @@ class SyncService {
 
   /// Sync a single weight entry to cloud (create or update).
   Future<bool> syncWeight(WeightModel weight) async {
-    final dateKey = weight.date.toIso8601String().split('T')[0];
+    final dateKey = _dateKey(weight.date);
     await _db.queueSync('weight_upsert', dateKey);
     final userId = _userId;
     if (userId == null) return false;
@@ -435,14 +476,7 @@ class SyncService {
     try {
       final current = _db.getWeightByDate(weight.date) ?? weight;
       if (await _canUpsert(userId, 'weight', dateKey, current.updatedAt)) {
-        await _client.from('weights').upsert({
-          'id': '${userId}_$dateKey',
-          'user_id': userId,
-          'date': current.date.toIso8601String(),
-          'weight': current.weight,
-          'note': current.note,
-          'updated_at': current.updatedAt.toIso8601String(),
-        });
+        await _client.from('weights').upsert(weightToRow(userId, current));
       }
       await _db.saveWeightsBatch([current.copyWith(isPending: false)]);
       await _db.removeFromSyncQueue('weight_upsert', dateKey);
@@ -493,7 +527,7 @@ class SyncService {
 
   /// Delete a weight entry from cloud storage.
   Future<bool> deleteWeightFromCloud(DateTime date) async {
-    final dateKey = date.toIso8601String().split('T')[0];
+    final dateKey = _dateKey(date);
     await _db.queueSync('weight_delete', dateKey);
     final userId = _userId;
     if (userId == null) return false;
@@ -507,31 +541,6 @@ class SyncService {
       return false;
     }
   }
-
-  Map<String, dynamic> _mealData(String userId, MealModel meal) => {
-    'id': meal.id,
-    'user_id': userId,
-    'timestamp': meal.timestamp.toIso8601String(),
-    'meal_name': meal.mealName,
-    'calories': meal.calories,
-    'protein': meal.protein,
-    'carbs': meal.carbs,
-    'fats': meal.fats,
-    'vitamins': meal.vitamins,
-    'minerals': meal.minerals,
-    'is_pending': meal.isPending,
-    'is_manual_entry': meal.isManualEntry,
-    'is_calorie_override': meal.isCalorieOverride,
-    'portion_multiplier': meal.portionMultiplier,
-    'portion_unit': meal.portionUnit,
-    'quantity_per_unit': meal.quantityPerUnit,
-    'calories_per_100g': meal.caloriesPer100g,
-    'protein_per_100g': meal.proteinPer100g,
-    'carbs_per_100g': meal.carbsPer100g,
-    'fats_per_100g': meal.fatsPer100g,
-    'meal_context': meal.mealContext,
-    'updated_at': meal.updatedAt.toUtc().toIso8601String(),
-  };
 
   Future<void> _deleteWithTombstone(
     String userId,
@@ -555,38 +564,113 @@ class SyncService {
     }
   }
 
-  Future<void> _processSyncQueue() async {
+  /// Uploads [meals], a few hundred at a time.
+  Future<void> _upsertMeals(String userId, List<MealModel> meals) async {
+    const chunkSize = 300;
+    for (var i = 0; i < meals.length; i += chunkSize) {
+      final rows = [
+        for (final meal in meals.skip(i).take(chunkSize))
+          mealToRow(userId, meal),
+      ];
+      try {
+        if (_mealDetailsMissing) _dropMealDetails(rows);
+        await _client.from('meals').upsert(rows);
+      } on PostgrestException catch (error) {
+        final columnMissing =
+            error.code == 'PGRST204' &&
+            mealDetailColumns.any(error.message.contains);
+        if (!columnMissing) rethrow;
+        _mealDetailsMissing = true;
+        _dropMealDetails(rows);
+        await _client.from('meals').upsert(rows);
+      }
+    }
+  }
+
+  /// The project's meals table has no [mealDetailColumns] yet.
+  bool _mealDetailsMissing = false;
+
+  void _dropMealDetails(List<Map<String, dynamic>> rows) {
+    for (final row in rows) {
+      mealDetailColumns.forEach(row.remove);
+    }
+  }
+
+  /// Sends the changes that did not reach the cloud, for example because the
+  /// phone was offline.
+  Future<void> retryPending() async {
+    try {
+      await _processSyncQueue();
+    } catch (e) {
+      AppLogger.error('SyncService', 'Failed to send waiting changes', e);
+    }
+  }
+
+  Future<void>? _queueRun;
+
+  Future<void> _processSyncQueue() =>
+      _queueRun ??= _sendSyncQueue().whenComplete(() => _queueRun = null);
+
+  Future<void> _sendSyncQueue() async {
     final userId = _userId;
     if (userId == null) return;
-    for (final item in List<Map<String, dynamic>>.from(_db.getSyncQueue())) {
-      final type = item['type'] as String;
-      final id = item['id'] as String;
-      if (type == 'meal_delete') {
+    const parallel = 5;
+    final items = _db.getSyncQueue();
+    for (var i = 0; i < items.length; i += parallel) {
+      await Future.wait(
+        items.skip(i).take(parallel).map((item) async {
+          final type = item['type'] as String;
+          final id = item['id'] as String;
+          await _sendChange(userId, type, id);
+          await _db.removeFromSyncQueue(type, id);
+        }),
+      );
+    }
+  }
+
+  Future<void> _sendChange(String userId, String type, String id) async {
+    switch (type) {
+      case 'meal_delete':
         await _deleteWithTombstone(userId, 'meal', id);
-      } else if (type == 'weight_delete') {
+      case 'weight_delete':
         await _deleteWithTombstone(userId, 'weight', id);
-      } else if (type == 'meal_upsert') {
+      case 'meal_upsert':
         final meal = _db.getMealById(id);
         if (meal != null &&
             await _canUpsert(userId, 'meal', id, meal.updatedAt)) {
-          await _client.from('meals').upsert(_mealData(userId, meal));
+          await _upsertMeals(userId, [meal]);
         }
-      } else if (type == 'weight_upsert') {
-        final date = DateTime.parse(id);
-        final weight = _db.getWeightByDate(date);
+      case 'weight_upsert':
+        final weight = _db.getWeightByDate(DateTime.parse(id));
         if (weight != null &&
             await _canUpsert(userId, 'weight', id, weight.updatedAt)) {
-          await _client.from('weights').upsert({
-            'id': '${userId}_$id',
-            'user_id': userId,
-            'date': weight.date.toIso8601String(),
-            'weight': weight.weight,
-            'note': weight.note,
-            'updated_at': weight.updatedAt.toIso8601String(),
-          });
+          await _client.from('weights').upsert(weightToRow(userId, weight));
         }
+    }
+  }
+
+  /// [columns] of every row of the user. The server answers with a limited
+  /// number of rows at a time (1000 by default), so it is asked again until
+  /// all are here.
+  Future<List<Map<String, dynamic>>> _allRows(
+    String table,
+    String columns,
+    String userId, {
+    String order = 'id',
+    DateTime? deletedSince,
+  }) async {
+    final rows = <Map<String, dynamic>>[];
+    while (true) {
+      var query = _client.from(table).select(columns).eq('user_id', userId);
+      if (deletedSince != null) {
+        query = query.gte('deleted_at', deletedSince.toIso8601String());
       }
-      await _db.removeFromSyncQueue(type, id);
+      final page = await query
+          .order(order)
+          .range(rows.length, rows.length + 999)
+          .count(CountOption.exact);
+      rows.addAll(page.data);
+      if (page.data.isEmpty || rows.length >= page.count) return rows;
     }
   }
 
@@ -615,16 +699,13 @@ class SyncService {
     final started = DateTime.now().toUtc();
     final cursorKey = 'tombstones_$userId';
     final cursor = _db.getSyncCursor(cursorKey);
-    final query = _client
-        .from('sync_tombstones')
-        .select()
-        .eq('user_id', userId);
-    final rows = await (cursor == null
-        ? query
-        : query.gte(
-            'deleted_at',
-            cursor.subtract(tombstoneOverlap).toIso8601String(),
-          ));
+    final rows = await _allRows(
+      'sync_tombstones',
+      'entity_type, entity_id, deleted_at',
+      userId,
+      order: 'entity_id',
+      deletedSince: cursor?.subtract(tombstoneOverlap),
+    );
     for (final row in rows) {
       final type = row['entity_type'];
       final id = row['entity_id'] as String;
@@ -652,32 +733,25 @@ class SyncService {
     String entityId,
     DateTime localUpdatedAt,
   ) async {
-    final tombstone = await _client
-        .from('sync_tombstones')
-        .select('deleted_at')
-        .eq('user_id', userId)
-        .eq('entity_type', entityType)
-        .eq('entity_id', entityId)
-        .maybeSingle();
-    if (tombstone != null &&
-        !shouldReplaceVersion(
-          localUpdatedAt,
-          tryParseInstant(tombstone['deleted_at'])!,
-        )) {
-      return false;
-    }
-
-    final table = entityType == 'meal' ? 'meals' : 'weights';
-    final cloudId = entityType == 'meal' ? entityId : '${userId}_$entityId';
-    final remote = await _client
-        .from(table)
-        .select('updated_at')
-        .eq('id', cloudId)
-        .maybeSingle();
-    return remote == null ||
-        shouldReplaceVersion(
-          localUpdatedAt,
-          tryParseInstant(remote['updated_at'])!,
-        );
+    final isMeal = entityType == 'meal';
+    final (tombstone, remote) = await (
+      _client
+          .from('sync_tombstones')
+          .select('deleted_at')
+          .eq('user_id', userId)
+          .eq('entity_type', entityType)
+          .eq('entity_id', entityId)
+          .maybeSingle(),
+      _client
+          .from(isMeal ? 'meals' : 'weights')
+          .select('updated_at')
+          .eq('id', isMeal ? entityId : '${userId}_$entityId')
+          .maybeSingle(),
+    ).wait;
+    final versions = [tombstone?['deleted_at'], remote?['updated_at']];
+    return versions
+        .map(tryParseInstant)
+        .nonNulls
+        .every((version) => shouldReplaceVersion(localUpdatedAt, version));
   }
 }
