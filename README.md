@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="landing/assets/lp/icon-512.png" width="88" alt="">
+<img src="docs/images/icon.png" width="88" alt="">
 
 # Kalorat
 
