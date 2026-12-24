@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:health/health.dart';
 import '../models/models.dart';
+import '../utils/app_logger.dart';
 import '../utils/platform_utils.dart';
 
 /// Unified health service for Apple Health and Google Health Connect
@@ -101,47 +104,101 @@ class HealthService {
     }
   }
 
-  /// Write meal nutrition data to health platform
-  Future<bool> writeMealData(MealModel meal) async {
-    await configure();
+  /// Writes and deletes run one after another, so a quick edit after a save
+  /// cannot overtake it.
+  Future<void> _queue = Future.value();
 
-    try {
-      final timestamp = meal.timestamp;
-      final endTime = timestamp.add(const Duration(minutes: 1));
-
-      // Use the unified writeMeal method which handles platform differences
-      // (Nutrition record on Android, individual samples on iOS)
-      final success = await _health.writeMeal(
-        name: meal.mealName,
-        startTime: timestamp,
-        endTime: endTime,
-        caloriesConsumed: meal.calories > 0 ? meal.calories : 0,
-        protein: meal.protein > 0 ? meal.protein : 0,
-        carbohydrates: meal.carbs > 0 ? meal.carbs : 0,
-        fatTotal: meal.fats > 0 ? meal.fats : 0,
-        mealType: MealType.UNKNOWN,
-      );
-
-      return success;
-    } catch (e) {
-      return false;
-    }
+  Future<bool> _inOrder(Future<bool> Function() work) {
+    final result = _queue.then((_) async {
+      if (PlatformUtils.isWeb) return false;
+      try {
+        await configure();
+        return await work();
+      } catch (e) {
+        AppLogger.warning('HealthService', 'Health not updated: $e');
+        return false;
+      }
+    });
+    _queue = result;
+    return result;
   }
 
-  /// Write weight data to health platform
-  Future<bool> writeWeight(double weightKg, DateTime date) async {
-    await configure();
+  static String _mealRecord(String id) => 'meal-$id';
+  static String _weightRecord(DateTime date) =>
+      'weight-${date.year}-${date.month}-${date.day}';
 
-    try {
-      return await _health.writeHealthData(
-        value: weightKg,
-        type: HealthDataType.WEIGHT,
-        startTime: date,
-        endTime: date,
-        unit: HealthDataUnit.KILOGRAM,
+  /// Writes [meal], in place of [previous] when it was written before.
+  /// Health Connect finds the old record by its id; Apple Health has no such
+  /// id, so there the old samples are taken out first.
+  Future<bool> writeMealData(MealModel meal, {MealModel? previous}) =>
+      _inOrder(() async {
+        if (previous != null && !PlatformUtils.isAndroid) {
+          await _deleteMealSamples(previous.timestamp);
+        }
+        return _health.writeMeal(
+          name: meal.mealName,
+          startTime: meal.timestamp,
+          endTime: meal.timestamp.add(const Duration(minutes: 1)),
+          clientRecordId: _mealRecord(meal.id),
+          clientRecordVersion: meal.updatedAt.millisecondsSinceEpoch.toDouble(),
+          caloriesConsumed: math.max(0, meal.calories),
+          protein: math.max(0, meal.protein),
+          carbohydrates: math.max(0, meal.carbs),
+          fatTotal: math.max(0, meal.fats),
+          mealType: MealType.UNKNOWN,
+        );
+      });
+
+  Future<bool> deleteMeal(MealModel meal) => _inOrder(
+    () => PlatformUtils.isAndroid
+        ? _health.deleteByClientRecordId(
+            dataTypeKey: HealthDataType.NUTRITION,
+            clientRecordId: _mealRecord(meal.id),
+          )
+        : _deleteMealSamples(meal.timestamp),
+  );
+
+  /// Takes out what this app wrote for the meal eaten at [at]. Apple Health
+  /// only lets an app delete its own samples.
+  Future<bool> _deleteMealSamples(DateTime at) async {
+    var deleted = true;
+    for (final type in _nutritionTypes) {
+      deleted &= await _health.delete(
+        type: type,
+        startTime: at,
+        endTime: at.add(const Duration(milliseconds: 1)),
       );
-    } catch (e) {
-      return false;
     }
+    return deleted;
   }
+
+  /// Writes the weight of [date]'s day, in place of an earlier one.
+  Future<bool> writeWeight(double weightKg, DateTime date) =>
+      _inOrder(() async {
+        if (!PlatformUtils.isAndroid) await _deleteWeightSamples(date);
+        return _health.writeHealthData(
+          value: weightKg,
+          type: HealthDataType.WEIGHT,
+          startTime: date,
+          endTime: date,
+          unit: HealthDataUnit.KILOGRAM,
+          clientRecordId: _weightRecord(date),
+          clientRecordVersion: DateTime.now().millisecondsSinceEpoch.toDouble(),
+        );
+      });
+
+  Future<bool> deleteWeight(DateTime date) => _inOrder(
+    () => PlatformUtils.isAndroid
+        ? _health.deleteByClientRecordId(
+            dataTypeKey: HealthDataType.WEIGHT,
+            clientRecordId: _weightRecord(date),
+          )
+        : _deleteWeightSamples(date),
+  );
+
+  Future<bool> _deleteWeightSamples(DateTime date) => _health.delete(
+    type: HealthDataType.WEIGHT,
+    startTime: DateTime(date.year, date.month, date.day),
+    endTime: DateTime(date.year, date.month, date.day + 1),
+  );
 }
