@@ -1,14 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../utils/analysis_parser.dart';
 import '../utils/app_logger.dart';
 import '../utils/nutrition_units.dart';
 import '../utils/photo_downscale.dart';
 import 'gemini_stream_client.dart';
-import 'image_prepare.dart';
 import 'nutrition_reference.dart';
 import 'photo_store.dart';
 
@@ -46,7 +44,19 @@ class GeminiError implements Exception {
   final String message;
   final String? technicalDetails;
 
-  GeminiError(this.type, this.message, {this.technicalDetails});
+  /// When a spent quota is back; null when not known.
+  final DateTime? retryAt;
+
+  GeminiError(this.type, this.message, {this.technicalDetails, this.retryAt});
+
+  /// Whether the same request can work later: nothing is wrong with the meal
+  /// or the key.
+  bool get isTemporary => switch (type) {
+    GeminiErrorType.rateLimited ||
+    GeminiErrorType.networkError ||
+    GeminiErrorType.timedOut => true,
+    _ => RegExp(r'HTTP 5\d\d').hasMatch(technicalDetails ?? ''),
+  };
 
   @override
   String toString() => message;
@@ -445,16 +455,16 @@ class GeminiService {
     if (errorText.contains('HTTP 429')) {
       // A spent daily quota comes back after Google's reset at midnight
       // Pacific time; a per-minute limit after a short pause.
-      _coolDownModel(
-        model,
-        errorText.contains('PerDay')
-            ? _untilQuotaReset(DateTime.now().toUtc())
-            : const Duration(seconds: 30),
-      );
+      final now = DateTime.now().toUtc();
+      final pause = errorText.contains('PerDay')
+          ? _untilQuotaReset(now)
+          : const Duration(seconds: 30);
+      _coolDownModel(model, pause);
       return GeminiError(
         GeminiErrorType.rateLimited,
         'Gemini rate limit reached. Please retry shortly.',
         technicalDetails: errorText,
+        retryAt: now.add(pause),
       );
     }
     if (errorText.contains('HTTP 401') || errorText.contains('HTTP 403')) {
@@ -502,25 +512,14 @@ class GeminiService {
           final bytes = await PhotoStore.instance.read(path);
           if (bytes == null || bytes.isEmpty) return <Map<String, dynamic>>[];
 
-          final browserJpeg = await downscaleForAnalysis(
-            bytes,
-            _analysisMaxDimension,
-          );
-          final prepared = browserJpeg != null
-              ? {'data': base64Encode(browserJpeg), 'mimeType': 'image/jpeg'}
-              : await compute<Map<String, dynamic>, Map<String, String>>(
-                  prepareImageInIsolate,
-                  {
-                    'bytes': bytes,
-                    'maxDimension': _analysisMaxDimension,
-                    'mimeType': _mimeTypeForPath(path),
-                  },
-                );
+          final jpeg = await downscaleForAnalysis(bytes, _analysisMaxDimension);
           return <Map<String, dynamic>>[
             {
               'inline_data': {
-                'mime_type': prepared['mimeType'] ?? 'image/jpeg',
-                'data': prepared['data'],
+                'mime_type': jpeg != null
+                    ? 'image/jpeg'
+                    : _mimeTypeForPath(path),
+                'data': base64Encode(jpeg ?? bytes),
               },
             },
           ];

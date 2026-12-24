@@ -149,4 +149,76 @@ void main() {
     expect(database.meal, isNull);
     expect(processed, 0);
   });
+
+  group('after a failed analysis', () {
+    Future<(MealModel, DateTime?)> analyse(
+      Object error, {
+      int times = 1,
+    }) async {
+      final database = _QueueDatabase()
+        ..meal = MealModel(
+          id: 'failing',
+          timestamp: DateTime(2026, 7, 10),
+          photoPaths: const ['photo'],
+          isPending: true,
+        );
+      final gemini = _MockGeminiService();
+      when(
+        () => gemini.analyzeMealStream(
+          any(),
+          useGrams: any(named: 'useGrams'),
+          useAccurateMode: any(named: 'useAccurateMode'),
+          mealContext: any(named: 'mealContext'),
+        ),
+      ).thenAnswer((_) => Stream.error(error));
+      final queue = OfflineQueueService(
+        database,
+        onlineCheck: () async => true,
+        geminiFactory: (_, _) => gemini,
+      );
+      DateTime? next;
+      for (var i = 0; i < times; i++) {
+        next = await queue.processQueue('key', 'en');
+        // Its pause is over.
+        database.meal = database.meal!.copyWith(analysisNextRetryAt: null);
+      }
+      return (database.meal!, next);
+    }
+
+    test('a lost connection never gives the meal up', () async {
+      final (meal, next) = await analyse(
+        GeminiError(GeminiErrorType.networkError, 'No connection'),
+        times: 12,
+      );
+      expect(meal.analysisStatus, 'retrying');
+      expect(
+        next!.difference(DateTime.now().toUtc()),
+        lessThanOrEqualTo(OfflineQueueService.maxRetryPause),
+      );
+    });
+
+    test('a spent daily quota waits until it is back', () async {
+      final back = DateTime.now().toUtc().add(const Duration(hours: 9));
+      final (meal, next) = await analyse(
+        GeminiError(GeminiErrorType.rateLimited, 'Quota', retryAt: back),
+        times: 5,
+      );
+      expect(meal.analysisStatus, 'retrying');
+      expect(next, back);
+    });
+
+    test('an unreadable answer is tried three times', () async {
+      final error = GeminiError(GeminiErrorType.parseError, 'Unreadable');
+      expect((await analyse(error, times: 2)).$1.analysisStatus, 'retrying');
+      expect((await analyse(error, times: 3)).$1.analysisStatus, 'failed');
+    });
+
+    test('a photo without food is not sent again', () async {
+      final (meal, next) = await analyse(
+        GeminiError(GeminiErrorType.noFood, 'No food'),
+      );
+      expect(meal.analysisStatus, 'failed');
+      expect(next, isNull);
+    });
+  });
 }

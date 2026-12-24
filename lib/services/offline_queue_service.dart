@@ -18,7 +18,13 @@ import 'gemini_service.dart';
 class OfflineQueueService {
   static const int defaultMaxConcurrency = 2;
   static const int maxAttempts = 3;
+
+  /// Longest pause between two tries while Gemini cannot be reached.
+  static const maxRetryPause = Duration(minutes: 5);
   static final Set<String> _claimedMealIds = <String>{};
+
+  /// How often each meal failed in a row for a reason that passes.
+  final Map<String, int> _temporaryFailures = {};
 
   final DatabaseService _databaseService;
   final Connectivity _connectivity = Connectivity();
@@ -69,7 +75,9 @@ class OfflineQueueService {
   Stream<List<ConnectivityResult>> get connectivityStream =>
       _connectivity.onConnectivityChanged;
 
-  Future<void> processQueue(
+  /// Analyses the meals whose turn it is. Returns when the next one is due,
+  /// or null if none is waiting for another try.
+  Future<DateTime?> processQueue(
     String apiKey,
     String language, {
     bool useGrams = false,
@@ -77,7 +85,7 @@ class OfflineQueueService {
     Future<void> Function(MealModel meal)? onMealProcessed,
     Future<void> Function(MealModel meal)? onMealUpdated,
   }) async {
-    if (!await isOnline()) return;
+    if (!await isOnline()) return null;
 
     final geminiService = _geminiFactory(apiKey, language);
     await _recoverStaleRunning(onMealUpdated);
@@ -95,13 +103,9 @@ class OfflineQueueService {
             .map((meal) => meal.analysisNextRetryAt)
             .whereType<DateTime>()
             .toList();
-        if (retryTimes.isEmpty) return;
-        retryTimes.sort();
-        final waitFor = retryTimes.first.difference(DateTime.now().toUtc());
-        if (waitFor.isNegative || waitFor == Duration.zero) continue;
-        await Future<void>.delayed(waitFor);
-        if (!await isOnline()) return;
-        continue;
+        return retryTimes.isEmpty
+            ? null
+            : retryTimes.reduce((a, b) => a.isBefore(b) ? a : b);
       }
 
       // Process a bounded batch in parallel, then pick up newly queued meals.
@@ -119,7 +123,7 @@ class OfflineQueueService {
             ),
           ),
         );
-        if (!await isOnline()) return;
+        if (!await isOnline()) return null;
       }
     }
   }
@@ -228,6 +232,7 @@ class OfflineQueueService {
         analysisStartedAt: null,
         analysisNextRetryAt: null,
       );
+      _temporaryFailures.remove(mealId);
       await _databaseService.saveMeal(updatedMeal);
       if (onMealUpdated != null) await onMealUpdated(updatedMeal);
       if (onMealProcessed != null) await onMealProcessed(updatedMeal);
@@ -235,15 +240,30 @@ class OfflineQueueService {
     } catch (e) {
       final current = _databaseService.getMealById(mealId);
       if (current == null) return false;
-      final exhausted = attempt >= maxAttempts;
-      final exponent = (attempt - 1).clamp(0, 2).toInt();
-      final retryDelay = Duration(seconds: 5 * (1 << exponent));
+      // No connection or a spent quota says nothing about the meal: it is
+      // tried again, less and less often, until it works.
+      final temporary = e is! GeminiError
+          ? e is http.ClientException || e is TimeoutException
+          : e.isTemporary;
+      final hopeless =
+          e is GeminiError &&
+          (e.type == GeminiErrorType.noFood ||
+              e.type == GeminiErrorType.invalidApiKey);
+      final failures = temporary
+          ? _temporaryFailures.update(mealId, (n) => n + 1, ifAbsent: () => 1)
+          : attempt;
+      final exhausted = !temporary && (hopeless || attempt >= maxAttempts);
+      final pause = Duration(seconds: 5 * (1 << (failures - 1).clamp(0, 6)));
+      final retryAt =
+          (e is GeminiError ? e.retryAt : null) ??
+          DateTime.now().toUtc().add(
+            pause > maxRetryPause ? maxRetryPause : pause,
+          );
       final failed = current.copyWith(
         analysisStatus: exhausted ? 'failed' : 'retrying',
+        analysisAttempts: temporary ? attempt - 1 : attempt,
         analysisError: _safeErrorMessage(e),
-        analysisNextRetryAt: exhausted
-            ? null
-            : DateTime.now().toUtc().add(retryDelay),
+        analysisNextRetryAt: exhausted ? null : retryAt,
       );
       await _databaseService.saveMeal(failed);
       if (onMealUpdated != null) await onMealUpdated(failed);
