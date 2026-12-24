@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../extensions/l10n_extension.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import '../../utils/haptics.dart';
@@ -180,7 +181,10 @@ class SettingsPicker<T> extends StatelessWidget {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(options[value] ?? '–', style: AppTypography.secondary),
+            Text(
+              options[value] ?? context.l10n.notSet,
+              style: AppTypography.secondary,
+            ),
             const SizedBox(width: 4),
             Icon(Icons.unfold_more, size: 18, color: AppColors.ink3),
           ],

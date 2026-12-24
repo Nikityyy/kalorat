@@ -435,22 +435,25 @@ class _PhotoTile extends StatelessWidget {
             ),
           ),
         Positioned(
-          top: 8,
-          right: 8,
+          top: 0,
+          right: 0,
           child: Semantics(
             button: true,
             label: l10n.delete,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onRemove,
-              child: Container(
-                // 16px icon in a 44px touch target
-                padding: const EdgeInsets.all(14),
-                decoration: const BoxDecoration(
-                  color: Colors.black54,
-                  shape: BoxShape.circle,
+              // A small circle in a 46px touch target.
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: const BoxDecoration(
+                    color: Colors.black54,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.close, color: Colors.white, size: 16),
                 ),
-                child: const Icon(Icons.close, color: Colors.white, size: 16),
               ),
             ),
           ),

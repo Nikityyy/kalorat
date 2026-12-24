@@ -342,16 +342,19 @@ class _MetricTile extends StatelessWidget {
                   Icon(icon, size: 14, color: labelColor),
                   const SizedBox(width: 5),
                   Expanded(
-                    child: Text(
-                      label.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AppTypography.outfit,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.4,
-                        color: labelColor,
+                    // "Carbohydrates" is a little wider than a narrow tile.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        label.toUpperCase(),
+                        style: TextStyle(
+                          fontFamily: AppTypography.outfit,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                          color: labelColor,
+                        ),
                       ),
                     ),
                   ),

@@ -125,7 +125,7 @@ class ProfileSection extends StatelessWidget {
         ListTile(
           title: Text(l10n.dailyCalorieTarget, style: AppTypography.body),
           trailing: Text(
-            '${NumberFormat.decimalPattern(locale).format(user.dailyCalorieTarget.round())} kcal',
+            '${user.dailyCalorieTarget.round()} ${l10n.kcal}',
             style: AppTypography.number(
               weight: FontWeight.w700,
               color: AppColors.primary,

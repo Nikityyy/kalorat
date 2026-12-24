@@ -48,7 +48,7 @@ class SegmentedTabs extends StatelessWidget {
                 width: width,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: AppColors.canvas,
+                    color: AppColors.raised,
                     borderRadius: BorderRadius.circular(9),
                     border: Border.all(color: AppColors.border),
                   ),

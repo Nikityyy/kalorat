@@ -34,6 +34,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   bool _navigating = false;
   // Set by the camera while two fingers pinch, so a pinch never pages.
   final ValueNotifier<bool> _pagingLocked = ValueNotifier(false);
+  final ValueNotifier<bool> _cameraShown = ValueNotifier(true);
 
   int _currentIndex = 1; // Opens on the camera, in the middle
   late final PageController _pageController;
@@ -90,6 +91,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     _pageController.dispose();
     _cameraTabActive.dispose();
     _pagingLocked.dispose();
+    _cameraShown.dispose();
     _dayRequest.dispose();
     _todayTabActive.dispose();
     _todayReselected.dispose();
@@ -119,6 +121,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       key: const ValueKey('home'),
       activeListenable: _cameraTabActive,
       pagingLock: _pagingLocked,
+      cameraShown: _cameraShown,
     ),
     ProgressScreen(
       key: const ValueKey('progress'),
@@ -261,25 +264,51 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
+          // The page fades out below the bar instead of peeking out from it.
+          if (!hideNavigation && _currentIndex != 1)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: media.padding.bottom + 8 + FloatingTabBar.height,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0, 0.7],
+                      colors: [
+                        AppColors.canvas.withValues(alpha: 0),
+                        AppColors.canvas,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (!hideNavigation)
             Positioned(
               left: 16,
               right: 16,
               bottom: media.padding.bottom + 8,
-              child: FloatingTabBar(
-                currentIndex: _currentIndex,
-                onCamera: _currentIndex == 1,
-                labels: [l10n.today, l10n.tabCamera, l10n.tabProgress],
-                onTap: (index) {
-                  Haptics.tick();
-                  if (index != _currentIndex) {
-                    _goTo(index);
-                  } else if (index == 0) {
-                    _todayReselected.value++;
-                  } else if (index == 2) {
-                    _progressReselected.value++;
-                  }
-                },
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _cameraShown,
+                builder: (context, cameraShown, _) => FloatingTabBar(
+                  currentIndex: _currentIndex,
+                  onCamera: _currentIndex == 1 && cameraShown,
+                  labels: [l10n.today, l10n.tabCamera, l10n.tabProgress],
+                  onTap: (index) {
+                    Haptics.tick();
+                    if (index != _currentIndex) {
+                      _goTo(index);
+                    } else if (index == 0) {
+                      _todayReselected.value++;
+                    } else if (index == 2) {
+                      _progressReselected.value++;
+                    }
+                  },
+                ),
               ),
             ),
         ],

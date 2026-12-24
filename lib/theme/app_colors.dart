@@ -27,6 +27,7 @@ class AppColors {
   static const Color deepSpaceBlack = Color(0xFF0A0A0A); // Dark canvas
   static const Color richCharcoal = Color(0xFF141414); // Dark surface
   static const Color darkChrome = Color(0xFF27272A); // 1px hard border, dark
+  static const Color liftedCharcoal = Color(0xFF2E2E31); // Selection, dark
   static const Color darkText = Color(0xFFFAFAFA); // Text on the dark canvas
 
   // Functional colors, fixed.
@@ -42,6 +43,9 @@ class AppColors {
 
   /// 1px borders and dividers.
   static Color get border => _dark ? darkChrome : subtleAsh;
+
+  /// What lies on a [surface] and is picked, like the chosen segment.
+  static Color get raised => _dark ? liftedCharcoal : pureWhite;
 
   /// Text and icons on the canvas.
   static Color get text => _dark ? darkText : deepSpaceBlack;
