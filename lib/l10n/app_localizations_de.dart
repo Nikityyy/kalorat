@@ -93,6 +93,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get carbs => 'Kohlenhydrate';
 
   @override
+  String get notSet => 'Nicht angegeben';
+
+  @override
   String get fats => 'Fett';
 
   @override
@@ -415,7 +418,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get buildMassSubtitle => 'Kalorienüberschuss';
 
   @override
-  String get aiConfigure => 'AI Konfigurieren';
+  String get aiConfigure => 'KI einrichten';
 
   @override
   String get goTo => 'Gehe zu ';
@@ -434,6 +437,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get accountAndData => 'Konto & Daten';
 
   @override
+  String get mealSavedNoKey =>
+      'Gespeichert. Die Analyse startet, sobald du in den Einstellungen einen API-Key einträgst.';
+
+  @override
   String get enterApiKeyError => 'Bitte gib einen API-Key ein';
 
   @override
@@ -441,7 +448,7 @@ class AppLocalizationsDe extends AppLocalizations {
       'Ungültiger API-Key. Bitte überprüfe deine Eingabe.';
 
   @override
-  String get validateAndContinue => 'Validieren & Weiter';
+  String get validateAndContinue => 'Prüfen und weiter';
 
   @override
   String get nameSubtitle => 'Wird in deinem Profil angezeigt.';

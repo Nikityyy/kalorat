@@ -307,6 +307,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             context.read<AppProvider>().updateUser(apiKey: key);
             _nextPage();
           },
+          onSkip: _nextPage,
         );
       case _Step.finish:
         return AnalysisStep(
@@ -361,9 +362,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                           builder: (context, value, _) =>
                               LinearProgressIndicator(
                                 value: value,
-                                backgroundColor: AppColors.surface.withValues(
-                                  alpha: 0.3,
-                                ),
+                                backgroundColor: AppColors.border,
                                 color: AppColors.primary,
                                 borderRadius: BorderRadius.circular(4),
                                 minHeight: 6,

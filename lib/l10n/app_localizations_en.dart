@@ -93,6 +93,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get carbs => 'Carbohydrates';
 
   @override
+  String get notSet => 'Not set';
+
+  @override
   String get fats => 'Fat';
 
   @override
@@ -411,7 +414,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get buildMassSubtitle => 'Calorie surplus';
 
   @override
-  String get aiConfigure => 'Configure AI';
+  String get aiConfigure => 'Set up the AI';
 
   @override
   String get goTo => 'Go to ';
@@ -428,6 +431,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountAndData => 'Account and data';
+
+  @override
+  String get mealSavedNoKey =>
+      'Saved. The analysis starts once you enter an API key in the settings.';
 
   @override
   String get enterApiKeyError => 'Enter an API key.';

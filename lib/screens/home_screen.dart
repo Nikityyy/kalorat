@@ -63,7 +63,11 @@ class HomeScreen extends StatefulWidget {
     this.isActive = true,
     this.activeListenable,
     this.pagingLock,
+    this.cameraShown,
   });
+
+  /// Told whether the camera picture is on the page, and not photos.
+  final ValueNotifier<bool>? cameraShown;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -123,6 +127,12 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _rebuild() {
     if (mounted) setState(() {});
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    widget.cameraShown?.value = _cameraShows;
   }
 
   /// The browser is asked for the camera only once the user wants it.
@@ -385,7 +395,7 @@ class _HomeScreenState extends State<HomeScreen>
       _startOver();
       if (!background) {
         _showMessage(
-          provider.isOnline ? l10n.enterApiKeyError : l10n.offlineMessage,
+          provider.isOnline ? l10n.mealSavedNoKey : l10n.offlineMessage,
         );
         return;
       }

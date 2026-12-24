@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../theme/app_typography.dart';
 import '../../theme/app_colors.dart';
@@ -10,12 +11,16 @@ import '../../widgets/common/adaptive.dart';
 
 class ApiKeyStep extends StatefulWidget {
   final Function(String) onNext;
+
+  /// Without a key, barcodes and typed values still work.
+  final VoidCallback onSkip;
   final String language;
   final String? initialValue;
 
   const ApiKeyStep({
     super.key,
     required this.onNext,
+    required this.onSkip,
     required this.language,
     this.initialValue,
   });
@@ -39,6 +44,15 @@ class _ApiKeyStepState extends State<ApiKeyStep> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _paste() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();
+    if (!mounted || text == null || text.isEmpty) return;
+    setState(() {
+      _controller.text = text;
+      _errorMessage = null;
+    });
   }
 
   Future<void> _validateAndProceed() async {
@@ -81,8 +95,8 @@ class _ApiKeyStepState extends State<ApiKeyStep> {
           Text(l10n.aiConfigure, style: AppTypography.displayMedium),
           const SizedBox(height: 16),
 
-          RichText(
-            text: TextSpan(
+          Text.rich(
+            TextSpan(
               style: AppTypography.bodyMedium,
               children: [
                 TextSpan(text: l10n.goTo),
@@ -118,8 +132,14 @@ class _ApiKeyStepState extends State<ApiKeyStep> {
                 color: AppColors.text.withValues(alpha: 0.3),
               ),
               errorText: _errorMessage,
+              errorMaxLines: 2,
+              suffixIcon: IconButton(
+                onPressed: _paste,
+                tooltip: MaterialLocalizations.of(context).pasteButtonLabel,
+                icon: Icon(Icons.content_paste, color: AppColors.ink2),
+              ),
               border: UnderlineInputBorder(
-                borderSide: BorderSide(color: AppColors.surface, width: 2),
+                borderSide: BorderSide(color: AppColors.border, width: 2),
               ),
               focusedBorder: UnderlineInputBorder(
                 borderSide: BorderSide(color: AppColors.primary, width: 2),
@@ -133,7 +153,17 @@ class _ApiKeyStepState extends State<ApiKeyStep> {
             isLoading: _isValidating,
             onPressed: _validateAndProceed,
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 8),
+          Center(
+            child: TextButton(
+              onPressed: _isValidating ? null : widget.onSkip,
+              child: Text(
+                l10n.skipForNow,
+                style: AppTypography.body.copyWith(color: AppColors.ink2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
         ],
       ),
     );

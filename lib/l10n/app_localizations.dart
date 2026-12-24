@@ -266,6 +266,12 @@ abstract class AppLocalizations {
   /// **'Kohlenhydrate'**
   String get carbs;
 
+  /// No description provided for @notSet.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht angegeben'**
+  String get notSet;
+
   /// No description provided for @fats.
   ///
   /// In de, this message translates to:
@@ -881,7 +887,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiConfigure.
   ///
   /// In de, this message translates to:
-  /// **'AI Konfigurieren'**
+  /// **'KI einrichten'**
   String get aiConfigure;
 
   /// No description provided for @goTo.
@@ -914,6 +920,12 @@ abstract class AppLocalizations {
   /// **'Konto & Daten'**
   String get accountAndData;
 
+  /// No description provided for @mealSavedNoKey.
+  ///
+  /// In de, this message translates to:
+  /// **'Gespeichert. Die Analyse startet, sobald du in den Einstellungen einen API-Key einträgst.'**
+  String get mealSavedNoKey;
+
   /// No description provided for @enterApiKeyError.
   ///
   /// In de, this message translates to:
@@ -929,7 +941,7 @@ abstract class AppLocalizations {
   /// No description provided for @validateAndContinue.
   ///
   /// In de, this message translates to:
-  /// **'Validieren & Weiter'**
+  /// **'Prüfen und weiter'**
   String get validateAndContinue;
 
   /// No description provided for @nameSubtitle.
