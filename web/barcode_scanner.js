@@ -235,23 +235,34 @@
   function takeFrame() {
     if (!hitCanvas || !hitText) return Promise.resolve(null);
     var canvas = hitCanvas;
+    var inWorker =
+      typeof window.kaloratEncodeJpeg === 'function' && typeof createImageBitmap === 'function'
+        ? createImageBitmap(canvas).then(function (bitmap) {
+            return window.kaloratEncodeJpeg(bitmap, PHOTO_EDGE, 0.85, false);
+          })
+        : Promise.resolve(null);
+    return inWorker
+      .catch(function () {
+        return null;
+      })
+      .then(function (bytes) {
+        return bytes || encodeHere(canvas);
+      });
+  }
+
+  function encodeHere(canvas) {
     return new Promise(function (resolve) {
-      canvas.toBlob(
-        function (blob) {
-          if (!blob) return resolve(null);
-          blob.arrayBuffer().then(
-            function (buffer) {
-              resolve(new Uint8Array(buffer));
-            },
-            function () {
-              resolve(null);
-            }
-          );
-        },
-        'image/jpeg',
-        0.85
-      );
-    });
+      canvas.toBlob(resolve, 'image/jpeg', 0.85);
+    })
+      .then(function (blob) {
+        return blob ? blob.arrayBuffer() : null;
+      })
+      .then(function (buffer) {
+        return buffer ? new Uint8Array(buffer) : null;
+      })
+      .catch(function () {
+        return null;
+      });
   }
 
   function whenReady() {

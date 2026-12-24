@@ -14,10 +14,8 @@ LiveBarcodeScanner createLiveBarcodeScanner() => _MlKitBarcodeScanner();
 
 /// ML Kit on the camera image stream. ML Kit decodes on its own native
 /// thread and reads codes at any angle. Frames that arrive while one is
-/// being decoded, or sooner than [_minInterval], are skipped.
+/// being decoded are skipped.
 class _MlKitBarcodeScanner implements LiveBarcodeScanner {
-  static const _minInterval = Duration(milliseconds: 100);
-
   BarcodeScanner? _scanner;
   CameraController? _controller;
   BarcodeCallback? _onCode;
@@ -25,7 +23,6 @@ class _MlKitBarcodeScanner implements LiveBarcodeScanner {
 
   /// The last frame a code was read from.
   StreamFrame? _hitFrame;
-  DateTime _lastFrame = DateTime.fromMillisecondsSinceEpoch(0);
 
   BarcodeScanner get _mlKit => _scanner ??= BarcodeScanner(
     formats: const [
@@ -98,13 +95,11 @@ class _MlKitBarcodeScanner implements LiveBarcodeScanner {
   }
 
   void _onFrame(CameraImage image) {
-    final now = DateTime.now();
-    _measureBackdrop(image, now);
-    if (_busy || now.difference(_lastFrame) < _minInterval) return;
+    _measureBackdrop(image, DateTime.now());
+    if (_busy) return;
     final input = _inputImage(image);
     if (input == null) return;
     _busy = true;
-    _lastFrame = now;
     unawaited(_decode(input, image));
   }
 

@@ -36,8 +36,7 @@ typedef BarcodeCallback = void Function(ScannedBarcode barcode);
 ///
 /// Web: zxing-cpp (WebAssembly) in a worker reads frames of the preview
 /// video (web/barcode_scanner.js). Android and iOS: ML Kit reads the camera
-/// image stream. Either way at most about ten frames a second, one at a
-/// time, never on the UI thread.
+/// image stream. Either way one frame at a time, never on the UI thread.
 abstract class LiveBarcodeScanner {
   factory LiveBarcodeScanner() => createLiveBarcodeScanner();
 
