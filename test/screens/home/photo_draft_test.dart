@@ -22,6 +22,14 @@ void main() {
     return next;
   }
 
+  /// Storing goes through the disk, which takes as long as it takes.
+  Future<void> until(FutureOr<bool> Function() done) async {
+    final clock = Stopwatch()..start();
+    while (!await done() && clock.elapsed < const Duration(seconds: 10)) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+  }
+
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('kalorat_draft_test_');
     Hive.init(directory.path);
@@ -45,7 +53,7 @@ void main() {
     expect((await restarted()).photos, isEmpty, reason: 'nothing to show yet');
 
     bytes.complete(picture);
-    await pumpEventQueue();
+    await until(() async => (await restarted()).photos.isNotEmpty);
     expect((await restarted()).photos, [photo]);
   });
 
@@ -55,7 +63,7 @@ void main() {
       Future.error(const FormatException('HEIC')),
     ]);
     expect(draft.photos, hasLength(2));
-    await pumpEventQueue();
+    await until(() => unreadable.isNotEmpty);
     expect(draft.photos, hasLength(1));
     expect(unreadable, [1]);
   });
@@ -81,7 +89,7 @@ void main() {
     draft.move(1, 0);
     expect(draft.photos, [second, first]);
     expect(draft.mealTime, taken);
-    await pumpEventQueue();
+    await until(() async => (await restarted()).photos.length == 2);
     expect((await restarted()).mealTime, taken);
 
     draft.setUsePhotoTime(false);
