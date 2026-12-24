@@ -12,7 +12,8 @@ class _MemoryCache implements ProductCache {
   Future<String?> read(String code) async => values[code];
 
   @override
-  Future<void> write(String code, String value) async => values[code] = value;
+  Future<void> writeAll(Map<String, String> added) async =>
+      values.addAll(added);
 }
 
 String _found(String name, {Map<String, Object>? nutriments}) => jsonEncode({

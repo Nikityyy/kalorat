@@ -35,7 +35,7 @@ class ProductLookupResult {
 /// offline. Unknown codes are remembered briefly: someone may add them.
 abstract class ProductCache {
   Future<String?> read(String code);
-  Future<void> write(String code, String value);
+  Future<void> writeAll(Map<String, String> values);
 }
 
 class HiveProductCache implements ProductCache {
@@ -49,8 +49,8 @@ class HiveProductCache implements ProductCache {
   Future<String?> read(String code) async => (await _open()).get(code);
 
   @override
-  Future<void> write(String code, String value) async =>
-      (await _open()).put(code, value);
+  Future<void> writeAll(Map<String, String> values) async =>
+      (await _open()).putAll(values);
 }
 
 /// Looks packaged food up by barcode in Open Food Facts (open data, ODbL).
@@ -127,7 +127,7 @@ class ProductLookupService {
                 : ProductLookupStatus.noNutrition,
             product,
           );
-    await _writeCache(code, result);
+    unawaited(_writeCache({code: result}));
     return result;
   }
 
@@ -184,7 +184,7 @@ class ProductLookupService {
       final hits = body is Map && body['hits'] is List
           ? body['hits'] as List
           : const [];
-      final products = <FoodProduct>[];
+      final products = <String, FoodProduct>{};
       for (final hit in hits.whereType<Map>()) {
         final fields = Map<String, dynamic>.from(hit);
         final code = fields['code']?.toString() ?? '';
@@ -196,13 +196,15 @@ class ProductLookupService {
           language: language,
         );
         if (product == null || !product.hasNutrition) continue;
-        products.add(product);
-        await _writeCache(
-          code,
-          ProductLookupResult(ProductLookupStatus.found, product),
-        );
+        products[code] = product;
       }
-      return _searches[key] = products;
+      unawaited(
+        _writeCache({
+          for (final MapEntry(key: code, value: product) in products.entries)
+            code: ProductLookupResult(ProductLookupStatus.found, product),
+        }),
+      );
+      return _searches[key] = products.values.toList();
     } catch (e) {
       AppLogger.warning('ProductLookup', 'Search for "$text" failed: $e');
       return null;
@@ -260,16 +262,17 @@ class ProductLookupService {
     }
   }
 
-  Future<void> _writeCache(String code, ProductLookupResult result) async {
+  Future<void> _writeCache(Map<String, ProductLookupResult> results) async {
+    final at = _now().millisecondsSinceEpoch;
     try {
-      await _cache.write(
-        code,
-        jsonEncode({
-          'v': _cacheVersion,
-          'at': _now().millisecondsSinceEpoch,
-          'product': result.product?.toJson(),
-        }),
-      );
+      await _cache.writeAll({
+        for (final MapEntry(key: code, value: result) in results.entries)
+          code: jsonEncode({
+            'v': _cacheVersion,
+            'at': at,
+            'product': result.product?.toJson(),
+          }),
+      });
     } catch (_) {}
   }
 }
