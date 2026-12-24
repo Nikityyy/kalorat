@@ -161,6 +161,9 @@ class _WeightChartState extends State<WeightChart> {
         maxX: plotDays.toDouble(),
         minY: minY,
         maxY: maxY,
+        // Lines and labels count from the lowest one, so none lands beside
+        // the highest.
+        baselineY: minY,
         gridData: FlGridData(
           drawVerticalLine: false,
           horizontalInterval: yInterval,
