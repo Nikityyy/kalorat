@@ -385,232 +385,248 @@ class _TodayScreenState extends State<TodayScreen>
         ),
     ];
 
-    return Scaffold(
-      backgroundColor: AppColors.canvas,
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          color: AppColors.primary,
-          onRefresh: provider.refresh,
-          child: CustomScrollView(
-            controller: _scroll,
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverToBoxAdapter(
-                child: _Header(
-                  label: _dayLabel(context, day, isToday, language),
-                  canGoForward: !isToday,
-                  onPick: () => _pickDay(language),
-                  onBack: () => _step(-1),
-                  onForward: () => _step(1),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: StreakStrip(
-                  data: provider.streakData,
-                  language: language,
-                  dayStartHour: _offset,
-                ),
-              ),
-              if (provider.isProcessingQueue)
+    // A tap on the iPhone's status bar scrolls this list to its top.
+    return PrimaryScrollController(
+      controller: _scroll,
+      automaticallyInheritForPlatforms: const {},
+      child: Scaffold(
+        backgroundColor: AppColors.canvas,
+        body: SafeArea(
+          bottom: false,
+          child: RefreshIndicator.adaptive(
+            color: AppColors.primary,
+            onRefresh: () {
+              Haptics.tick();
+              return provider.refresh();
+            },
+            child: CustomScrollView(
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
                 SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            l10n.processingQueue,
-                            style: AppTypography.secondary,
-                          ),
-                        ),
-                      ],
-                    ),
+                  child: _Header(
+                    label: _dayLabel(context, day, isToday, language),
+                    canGoForward: !isToday,
+                    onPick: () => _pickDay(language),
+                    onBack: () => _step(-1),
+                    onForward: () => _step(1),
                   ),
                 ),
-              SliverToBoxAdapter(
-                child: AnimatedBuilder(
-                  animation: _climb,
-                  builder: (context, _) {
-                    // While a meal climbs, the tile totals count with its step.
-                    final rise = Curves.easeOutCubic.transform(
-                      (_climb.value / 0.52).clamp(0, 1),
-                    );
-                    double eaten = 0, protein = 0, carbs = 0, fats = 0;
-                    for (final m in logged) {
-                      final share = _fresh.contains(m.id) ? rise : 1.0;
-                      eaten += m.calories * share;
-                      protein += m.protein * share;
-                      carbs += m.carbs * share;
-                      fats += m.fats * share;
-                    }
-                    return TodayStatsGrid(
-                      eaten: eaten,
-                      calorieTarget: target,
-                      protein: protein,
-                      proteinTarget: proteinTarget,
-                      carbs: carbs,
-                      carbTarget: carbTarget,
-                      fats: fats,
-                      fatTarget: fatTarget,
-                      isToday: isToday,
-                    );
-                  },
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: _DailyClimbCard(
-                  steps: steps,
-                  target: target,
-                  endHour: isToday ? hoursOf(now).clamp(0, 24) : 24,
-                  dayStartHour: _offset,
-                  fresh: _fresh,
-                  progress: _climb,
-                  onPinTap: (id) {
-                    final meal = logged.where((m) => m.id == id);
-                    if (meal.isNotEmpty) _open(meal.first);
-                  },
-                ),
-              ),
-              if (rows.isEmpty)
                 SliverToBoxAdapter(
-                  child: _EmptyDay(
-                    isToday: isToday,
-                    recent: isToday
-                        ? provider.recentDistinctMeals(limit: 4)
-                        : const [],
-                    onOpenCamera: widget.onOpenCamera,
-                    onEatAgain: _eatAgain,
+                  child: StreakStrip(
+                    data: provider.streakData,
+                    language: language,
+                    dayStartHour: _offset,
                   ),
-                )
-              else ...[
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-                    child: Text(
-                      // Close to the daily limit, the count says so before
-                      // the next meal is turned down.
-                      isToday && meals.length >= AppProvider.maxMealsPerDay - 5
-                          ? l10n.mealsCountOfLimit(
-                              meals.length,
-                              AppProvider.maxMealsPerDay,
-                            )
-                          : l10n.mealsCount(meals.length),
-                      style: AppTypography.secondary.copyWith(
-                        fontWeight: FontWeight.w500,
+                ),
+                if (provider.isProcessingQueue)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              l10n.processingQueue,
+                              style: AppTypography.secondary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  sliver: SliverList.builder(
-                    itemCount: rows.length,
-                    itemBuilder: (context, i) {
-                      final meal = rows[i];
-                      if (_deleting.containsKey(meal.id)) {
-                        return _UndoRow(
-                          key: ValueKey('undo-${meal.id}'),
-                          onUndo: () => _undoDelete(meal),
-                        );
+                SliverToBoxAdapter(
+                  child: AnimatedBuilder(
+                    animation: _climb,
+                    builder: (context, _) {
+                      // While a meal climbs, the tile totals count with its step.
+                      final rise = Curves.easeOutCubic.transform(
+                        (_climb.value / 0.52).clamp(0, 1),
+                      );
+                      double eaten = 0, protein = 0, carbs = 0, fats = 0;
+                      for (final m in logged) {
+                        final share = _fresh.contains(m.id) ? rise : 1.0;
+                        eaten += m.calories * share;
+                        protein += m.protein * share;
+                        carbs += m.carbs * share;
+                        fats += m.fats * share;
                       }
-                      final failed =
-                          meal.isPending && meal.analysisStatus == 'failed';
-                      return Dismissible(
-                        key: ValueKey('meal-${meal.id}'),
-                        direction: DismissDirection.endToStart,
-                        onDismissed: (_) => _delete(meal),
-                        background: Container(
-                          alignment: AlignmentDirectional.centerEnd,
-                          padding: const EdgeInsetsDirectional.only(end: 20),
-                          decoration: BoxDecoration(
-                            color: AppColors.negative,
-                            borderRadius: BorderRadius.circular(
-                              AppTheme.borderRadius,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.delete, color: Colors.white),
-                              const SizedBox(width: 8),
-                              Text(
-                                l10n.delete,
-                                style: AppTypography.body.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        child: _withActions(
-                          meal,
-                          MealRow(
-                            meal: meal,
-                            showDivider: i < rows.length - 1,
-                            syncPending: syncPending.contains(meal.id),
-                            analysisWorkerActive:
-                                provider.isProcessingQueue &&
-                                meal.analysisStatus == 'running',
-                            onTap: meal.isPending
-                                ? (failed
-                                      ? () =>
-                                            provider.retryMealAnalysis(meal.id)
-                                      : null)
-                                : () => _open(meal),
-                            onRetry: failed
-                                ? () => provider.retryMealAnalysis(meal.id)
-                                : null,
-                          ),
-                        ),
+                      return TodayStatsGrid(
+                        eaten: eaten,
+                        calorieTarget: target,
+                        protein: protein,
+                        proteinTarget: proteinTarget,
+                        carbs: carbs,
+                        carbTarget: carbTarget,
+                        fats: fats,
+                        fatTarget: fatTarget,
+                        isToday: isToday,
                       );
                     },
                   ),
                 ),
-              ],
-              if (_showBackupHint(provider))
                 SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                    child: FirstUseCard(
-                      icon: Icons.cloud_upload_outlined,
-                      title: l10n.hintBackupTitle,
-                      body: l10n.hintBackupBody,
-                      dismissLabel: l10n.hintNotNow,
-                      onDismiss: _dismissBackupHint,
-                      actionLabel: l10n.hintBackupAction,
-                      onAction: () async {
-                        _dismissBackupHint();
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const SettingsScreen(),
+                  child: _DailyClimbCard(
+                    steps: steps,
+                    target: target,
+                    endHour: isToday ? hoursOf(now).clamp(0, 24) : 24,
+                    dayStartHour: _offset,
+                    fresh: _fresh,
+                    progress: _climb,
+                    onPinTap: (id) {
+                      final meal = logged.where((m) => m.id == id);
+                      if (meal.isNotEmpty) _open(meal.first);
+                    },
+                  ),
+                ),
+                if (rows.isEmpty)
+                  SliverToBoxAdapter(
+                    child: _EmptyDay(
+                      isToday: isToday,
+                      recent: isToday
+                          ? provider.recentDistinctMeals(limit: 4)
+                          : const [],
+                      onOpenCamera: widget.onOpenCamera,
+                      onEatAgain: _eatAgain,
+                    ),
+                  )
+                else ...[
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
+                      child: Text(
+                        // Close to the daily limit, the count says so before
+                        // the next meal is turned down.
+                        isToday &&
+                                meals.length >= AppProvider.maxMealsPerDay - 5
+                            ? l10n.mealsCountOfLimit(
+                                meals.length,
+                                AppProvider.maxMealsPerDay,
+                              )
+                            : l10n.mealsCount(meals.length),
+                        style: AppTypography.secondary.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    sliver: SliverList.builder(
+                      itemCount: rows.length,
+                      itemBuilder: (context, i) {
+                        final meal = rows[i];
+                        if (_deleting.containsKey(meal.id)) {
+                          return _UndoRow(
+                            key: ValueKey('undo-${meal.id}'),
+                            onUndo: () => _undoDelete(meal),
+                          );
+                        }
+                        final failed =
+                            meal.isPending && meal.analysisStatus == 'failed';
+                        return Dismissible(
+                          key: ValueKey('meal-${meal.id}'),
+                          direction: DismissDirection.endToStart,
+                          // A tick where letting go starts to delete.
+                          onUpdate: (d) {
+                            if (d.reached != d.previousReached) {
+                              Haptics.selection();
+                            }
+                          },
+                          onDismissed: (_) => _delete(meal),
+                          background: Container(
+                            alignment: AlignmentDirectional.centerEnd,
+                            padding: const EdgeInsetsDirectional.only(end: 20),
+                            decoration: BoxDecoration(
+                              color: AppColors.negative,
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.borderRadius,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.delete, color: Colors.white),
+                                const SizedBox(width: 8),
+                                Text(
+                                  l10n.delete,
+                                  style: AppTypography.body.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          child: _withActions(
+                            meal,
+                            MealRow(
+                              meal: meal,
+                              showDivider: i < rows.length - 1,
+                              syncPending: syncPending.contains(meal.id),
+                              analysisWorkerActive:
+                                  provider.isProcessingQueue &&
+                                  meal.analysisStatus == 'running',
+                              onTap: meal.isPending
+                                  ? (failed
+                                        ? () => provider.retryMealAnalysis(
+                                            meal.id,
+                                          )
+                                        : null)
+                                  : () => _open(meal),
+                              onRetry: failed
+                                  ? () => provider.retryMealAnalysis(meal.id)
+                                  : null,
+                            ),
                           ),
                         );
                       },
                     ),
                   ),
-                ),
-              if (!_showBackupHint(provider) && provider.backupReminderDue)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                    child: _backupReminder(provider),
+                ],
+                if (_showBackupHint(provider))
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                      child: FirstUseCard(
+                        icon: Icons.cloud_upload_outlined,
+                        title: l10n.hintBackupTitle,
+                        body: l10n.hintBackupBody,
+                        dismissLabel: l10n.hintNotNow,
+                        onDismiss: _dismissBackupHint,
+                        actionLabel: l10n.hintBackupAction,
+                        onAction: () async {
+                          _dismissBackupHint();
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const SettingsScreen(),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   ),
-                ),
-              // Room for the floating tab bar.
-              const SliverToBoxAdapter(child: SizedBox(height: 120)),
-            ],
+                if (!_showBackupHint(provider) && provider.backupReminderDue)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                      child: _backupReminder(provider),
+                    ),
+                  ),
+                // Room for the floating tab bar.
+                const SliverToBoxAdapter(child: SizedBox(height: 120)),
+              ],
+            ),
           ),
         ),
       ),

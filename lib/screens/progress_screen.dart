@@ -125,130 +125,139 @@ class _ProgressScreenState extends State<ProgressScreen>
     // Newest first, as the database returns them.
     final weights = provider.weights;
 
-    return Scaffold(
-      backgroundColor: AppColors.canvas,
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          color: AppColors.primary,
-          onRefresh: provider.refresh,
-          child: ListView(
-            controller: _scroll,
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: 120),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 6, 8, 0),
-                child: Row(
-                  children: [
-                    const Spacer(),
-                    IconButton(
-                      icon: Icon(Icons.settings, color: AppColors.text),
-                      tooltip: l10n.settings,
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const SettingsScreen(),
+    // A tap on the iPhone's status bar scrolls this list to its top.
+    return PrimaryScrollController(
+      controller: _scroll,
+      automaticallyInheritForPlatforms: const {},
+      child: Scaffold(
+        backgroundColor: AppColors.canvas,
+        body: SafeArea(
+          bottom: false,
+          child: RefreshIndicator.adaptive(
+            color: AppColors.primary,
+            onRefresh: () {
+              Haptics.tick();
+              return provider.refresh();
+            },
+            child: ListView(
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 120),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 6, 8, 0),
+                  child: Row(
+                    children: [
+                      const Spacer(),
+                      IconButton(
+                        icon: Icon(Icons.settings, color: AppColors.text),
+                        tooltip: l10n.settings,
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const SettingsScreen(),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text(l10n.tabProgress, style: AppTypography.title),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-                child: MonoDigits(
-                  _streakLine(context, user, provider.streakData),
-                  style: AppTypography.secondary,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                child: SegmentedTabs(
-                  labels: [l10n.week, l10n.month, l10n.year],
-                  semanticContext: l10n.calories,
-                  selected: _period.index,
-                  onChanged: (i) => setState(() {
-                    _period = _Period.values[i];
-                    _back = 0;
-                  }),
-                ),
-              ),
-              _PeriodSummary(
-                buckets: _buckets(provider, user),
-                range: _rangeLabel(provider.language, user),
-                period: _period,
-                target: user.dailyCalorieTarget.toDouble(),
-                proteinTarget: user.dailyProteinTarget.toDouble(),
-                canGoForward: _back > 0,
-                onBack: () {
-                  Haptics.selection();
-                  setState(() => _back++);
-                },
-                onForward: () {
-                  Haptics.selection();
-                  setState(() => _back = math.max(0, _back - 1));
-                },
-                onOpenDay: widget.onOpenDay,
-              ),
-              _SectionTitle(l10n.weight),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: WeightChart(weights: weights),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                child: SizedBox(
-                  height: 50,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Haptics.tick();
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const AddWeightScreen(),
-                        ),
-                      );
-                    },
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.primary,
-                      side: BorderSide(color: AppColors.border),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(
-                          AppTheme.borderRadius,
-                        ),
-                      ),
-                      textStyle: AppTypography.body.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    icon: const Icon(Icons.add),
-                    label: Text(l10n.logWeight),
+                    ],
                   ),
                 ),
-              ),
-              if (weights.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Text(l10n.tabProgress, style: AppTypography.title),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                  child: MonoDigits(
+                    _streakLine(context, user, provider.streakData),
+                    style: AppTypography.secondary,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                  child: SegmentedTabs(
+                    labels: [l10n.week, l10n.month, l10n.year],
+                    semanticContext: l10n.calories,
+                    selected: _period.index,
+                    onChanged: (i) => setState(() {
+                      _period = _Period.values[i];
+                      _back = 0;
+                    }),
+                  ),
+                ),
+                _PeriodSummary(
+                  buckets: _buckets(provider, user),
+                  range: _rangeLabel(provider.language, user),
+                  period: _period,
+                  target: user.dailyCalorieTarget.toDouble(),
+                  proteinTarget: user.dailyProteinTarget.toDouble(),
+                  canGoForward: _back > 0,
+                  onBack: () {
+                    Haptics.selection();
+                    setState(() => _back++);
+                  },
+                  onForward: () {
+                    Haptics.selection();
+                    setState(() => _back = math.max(0, _back - 1));
+                  },
+                  onOpenDay: widget.onOpenDay,
+                ),
+                _SectionTitle(l10n.weight),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: WeightChart(weights: weights),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                  child: WeightList(
-                    weights: weights,
-                    showPending: !(provider.user?.isGuest ?? true),
-                    onEdit: (weight) => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => AddWeightScreen(initialWeight: weight),
+                  child: SizedBox(
+                    height: 50,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Haptics.tick();
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const AddWeightScreen(),
+                          ),
+                        );
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: BorderSide(color: AppColors.border),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(
+                            AppTheme.borderRadius,
+                          ),
+                        ),
+                        textStyle: AppTypography.body.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
+                      icon: const Icon(Icons.add),
+                      label: Text(l10n.logWeight),
                     ),
-                    onDelete: _confirmDeleteWeight,
                   ),
                 ),
-              _SectionTitle(l10n.bodyTitle),
-              _BodyRows(user: user, provider: provider),
-            ],
+                if (weights.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                    child: WeightList(
+                      weights: weights,
+                      showPending: !(provider.user?.isGuest ?? true),
+                      onEdit: (weight) => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              AddWeightScreen(initialWeight: weight),
+                        ),
+                      ),
+                      onDelete: _confirmDeleteWeight,
+                    ),
+                  ),
+                _SectionTitle(l10n.bodyTitle),
+                _BodyRows(user: user, provider: provider),
+              ],
+            ),
           ),
         ),
       ),
