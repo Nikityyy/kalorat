@@ -46,7 +46,9 @@ class StreakStrip extends StatelessWidget {
                 const SizedBox(width: 5),
                 Flexible(
                   child: MonoDigits(
-                    hasStreak ? l10n.streakBadge(data.streak) : l10n.streakZeroShort,
+                    hasStreak
+                        ? l10n.streakBadge(data.streak)
+                        : l10n.streakZeroShort,
                     maxLines: 1,
                     style: AppTypography.secondary.copyWith(
                       fontSize: 13,
@@ -67,7 +69,9 @@ class StreakStrip extends StatelessWidget {
               children: [
                 for (var i = 0; i < 7; i++)
                   _DayDot(
-                    label: weekday.format(today.subtract(Duration(days: 6 - i))),
+                    label: weekday.format(
+                      today.subtract(Duration(days: 6 - i)),
+                    ),
                     logged: i < presence.length && presence[i],
                     isToday: i == 6,
                     spacing: i == 0 ? 0 : 6,
@@ -164,7 +168,9 @@ class TodayStatsGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final kcalDiff = (calorieTarget - eaten).round();
-    final kcalPct = calorieTarget > 0 ? (eaten / calorieTarget * 100).round() : 0;
+    final kcalPct = calorieTarget > 0
+        ? (eaten / calorieTarget * 100).round()
+        : 0;
     final kcalSubtitle = !isToday
         ? l10n.percentOfGoal(kcalPct)
         : kcalDiff >= 0
@@ -325,9 +331,7 @@ class _MetricTile extends StatelessWidget {
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(AppTheme.borderRadius),
-            border: borderColor == null
-                ? null
-                : Border.all(color: borderColor),
+            border: borderColor == null ? null : Border.all(color: borderColor),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

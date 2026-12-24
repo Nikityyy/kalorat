@@ -86,7 +86,10 @@ class _AboutStepState extends State<AboutStep> {
                     ),
                     errorText: _errorMessage,
                     border: UnderlineInputBorder(
-                      borderSide: BorderSide(color: AppColors.surface, width: 2),
+                      borderSide: BorderSide(
+                        color: AppColors.surface,
+                        width: 2,
+                      ),
                     ),
                     focusedBorder: UnderlineInputBorder(
                       borderSide: BorderSide(

@@ -38,9 +38,7 @@ class BespokeSelectionCard extends StatelessWidget {
                 : AppColors.surface,
             borderRadius: BorderRadius.circular(AppTheme.borderRadius),
             border: Border.all(
-              color: isSelected
-                  ? AppColors.primary
-                  : AppColors.border,
+              color: isSelected ? AppColors.primary : AppColors.border,
               width: isSelected ? 1.5 : 1.0,
             ),
             // No boxShadow - flat design mandate
@@ -55,9 +53,7 @@ class BespokeSelectionCard extends StatelessWidget {
                     Text(
                       title,
                       style: AppTypography.titleLarge.copyWith(
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.text,
+                        color: isSelected ? AppColors.primary : AppColors.text,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -78,22 +74,14 @@ class BespokeSelectionCard extends StatelessWidget {
                 height: 24,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: isSelected
-                      ? AppColors.primary
-                      : Colors.transparent,
+                  color: isSelected ? AppColors.primary : Colors.transparent,
                   border: Border.all(
-                    color: isSelected
-                        ? AppColors.primary
-                        : AppColors.border,
+                    color: isSelected ? AppColors.primary : AppColors.border,
                     width: 2,
                   ),
                 ),
                 child: isSelected
-                    ? Icon(
-                        Icons.check,
-                        size: 16,
-                        color: AppColors.onPrimary,
-                      )
+                    ? Icon(Icons.check, size: 16, color: AppColors.onPrimary)
                     : null,
               ),
             ],

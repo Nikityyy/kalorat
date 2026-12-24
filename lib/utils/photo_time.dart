@@ -222,8 +222,9 @@ int? _findExifItemId(ByteData view, Uint8List bytes, int start, int end) {
 
   for (var i = 0; i < itemCount && cursor < end; i++) {
     final itemId = version < 2 ? readInt(2) : readInt(4);
-    final constructionMethod =
-        (version == 1 || version == 2) ? (readInt(2) & 0xF) : 0;
+    final constructionMethod = (version == 1 || version == 2)
+        ? (readInt(2) & 0xF)
+        : 0;
     cursor += 2; // data_reference_index
     final baseOffset = readInt(baseOffsetSize);
     final extentCount = readInt(2);

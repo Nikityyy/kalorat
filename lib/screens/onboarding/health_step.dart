@@ -134,7 +134,11 @@ class _HealthStepState extends State<HealthStep> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.error_outline, color: AppColors.negative, size: 20),
+                  Icon(
+                    Icons.error_outline,
+                    color: AppColors.negative,
+                    size: 20,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

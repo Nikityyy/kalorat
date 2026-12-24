@@ -59,8 +59,13 @@ class _MetricsStepState extends State<MetricsStep> {
                 const SizedBox(height: 24),
                 Text(l10n.yourMeasurements, style: AppTypography.displayMedium),
                 const SizedBox(height: 32),
-                
-                Text(l10n.height, style: AppTypography.labelLarge.copyWith(color: AppColors.text)),
+
+                Text(
+                  l10n.height,
+                  style: AppTypography.labelLarge.copyWith(
+                    color: AppColors.text,
+                  ),
+                ),
                 const SizedBox(height: 16),
                 SizedBox(
                   height: 220,
@@ -72,16 +77,22 @@ class _MetricsStepState extends State<MetricsStep> {
                     onValueChanged: (val) => _currentHeight = val,
                   ),
                 ),
-                
+
                 const SizedBox(height: 48),
-                Text(l10n.weight, style: AppTypography.labelLarge.copyWith(color: AppColors.text)),
+                Text(
+                  l10n.weight,
+                  style: AppTypography.labelLarge.copyWith(
+                    color: AppColors.text,
+                  ),
+                ),
                 const SizedBox(height: 16),
                 WeightScalePicker(
                   minValue: 20,
                   maxValue: 200,
                   value: _currentWeight,
                   unit: l10n.kg,
-                  onValueChanged: (value) => setState(() => _currentWeight = value),
+                  onValueChanged: (value) =>
+                      setState(() => _currentWeight = value),
                 ),
                 const SizedBox(height: 24),
               ],
@@ -129,8 +140,10 @@ class WeightScalePicker extends StatelessWidget {
     return Semantics(
       slider: true,
       value: '${value.toStringAsFixed(1)} $unit',
-      increasedValue: '${(value + 0.1).clamp(minValue, maxValue).toStringAsFixed(1)} $unit',
-      decreasedValue: '${(value - 0.1).clamp(minValue, maxValue).toStringAsFixed(1)} $unit',
+      increasedValue:
+          '${(value + 0.1).clamp(minValue, maxValue).toStringAsFixed(1)} $unit',
+      decreasedValue:
+          '${(value - 0.1).clamp(minValue, maxValue).toStringAsFixed(1)} $unit',
       onIncrease: () => _setValue(value + 0.1),
       onDecrease: () => _setValue(value - 0.1),
       child: Column(
@@ -154,7 +167,8 @@ class WeightScalePicker extends StatelessWidget {
               },
               child: Container(
                 key: const ValueKey('weight-scale'),
-                color: Colors.transparent, // Ensures the entire area receives hit events
+                color: Colors
+                    .transparent, // Ensures the entire area receives hit events
                 height: 200,
                 width: double.infinity,
                 child: Stack(
@@ -173,25 +187,25 @@ class WeightScalePicker extends StatelessWidget {
                       child: MediaQuery.withClampedTextScaling(
                         maxScaleFactor: 1.0,
                         child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Text(
-                            value.toStringAsFixed(1),
-                            style: AppTypography.heroNumber.copyWith(
-                              fontSize: 48,
-                              color: AppColors.primary,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              value.toStringAsFixed(1),
+                              style: AppTypography.heroNumber.copyWith(
+                                fontSize: 48,
+                                color: AppColors.primary,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            unit,
-                            style: AppTypography.titleLarge.copyWith(
-                              color: AppColors.text.withValues(alpha: 0.55),
+                            const SizedBox(width: 5),
+                            Text(
+                              unit,
+                              style: AppTypography.titleLarge.copyWith(
+                                color: AppColors.text.withValues(alpha: 0.55),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
                       ),
                     ),
                   ],

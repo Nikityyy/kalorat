@@ -16,8 +16,7 @@ WeightModel weigh(DateTime day, double kg) =>
 
 void main() {
   final now = DateTime(2026, 10, 18, 15);
-  DateTime daysAgo(int n, [int hour = 12]) =>
-      DateTime(2026, 10, 18 - n, hour);
+  DateTime daysAgo(int n, [int hour = 12]) => DateTime(2026, 10, 18 - n, hour);
 
   group('dailyTotals', () {
     test('adds meals per day and skips pending ones', () {
@@ -258,20 +257,23 @@ void main() {
       expect(estimate.kcal, closeTo(2500, 1));
     });
 
-    test('window cutoff preserves dayStartHour attribution and drops ancient history', () {
-      final estimate = estimateExpenditure(
-        meals: [
-          // Ancient noise far outside window should be ignored cleanly.
-          meal(daysAgo(90), 9000),
-          // 02:30 counts toward the previous logical day with dayStartHour = 4.
-          for (var d = 22; d >= 1; d--) meal(daysAgo(d - 1, 2), 2500),
-        ],
-        weights: [for (var i = 21; i >= 0; i -= 3) weigh(daysAgo(i), 80)],
-        now: now,
-        dayStartHour: 4,
-      );
-      expect(estimate.status, ExpenditureStatus.ready);
-      expect(estimate.kcal, closeTo(2500, 1));
-    });
+    test(
+      'window cutoff preserves dayStartHour attribution and drops ancient history',
+      () {
+        final estimate = estimateExpenditure(
+          meals: [
+            // Ancient noise far outside window should be ignored cleanly.
+            meal(daysAgo(90), 9000),
+            // 02:30 counts toward the previous logical day with dayStartHour = 4.
+            for (var d = 22; d >= 1; d--) meal(daysAgo(d - 1, 2), 2500),
+          ],
+          weights: [for (var i = 21; i >= 0; i -= 3) weigh(daysAgo(i), 80)],
+          now: now,
+          dayStartHour: 4,
+        );
+        expect(estimate.status, ExpenditureStatus.ready);
+        expect(estimate.kcal, closeTo(2500, 1));
+      },
+    );
   });
 }
