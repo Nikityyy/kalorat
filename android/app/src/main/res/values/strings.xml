@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="widget_day_streak">
+        <item quantity="one">day in a row</item>
+        <item quantity="other">days in a row</item>
+    </plurals>
+    <string name="widget_preview_days">days in a row</string>
+    <string name="widget_safe_title">Logged today</string>
+    <string name="widget_safe_text">Your streak is safe.</string>
+    <string name="widget_risk_title">Nothing logged yet</string>
+    <string name="widget_risk_text">Log a meal to keep your streak.</string>
+    <string name="widget_none_title">Start a streak</string>
+    <string name="widget_none_text">Log your first meal today.</string>
+    <string name="widget_description">How many days in a row you have logged your meals</string>
+</resources>

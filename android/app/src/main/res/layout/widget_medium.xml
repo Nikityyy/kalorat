@@ -45,7 +45,7 @@
             android:gravity="center">
             
             <TextView
-                android:id="@+id/widget_medium_streak_text"
+                android:id="@+id/widget_streak"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="12"
@@ -55,9 +55,10 @@
                 android:fontFamily="monospace" />
                 
             <TextView
+                android:id="@+id/widget_streak_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Day Streak"
+                android:text="@string/widget_preview_days"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -80,7 +81,7 @@
             android:paddingStart="8dp">
             
             <ImageView
-                android:id="@+id/widget_medium_status_icon"
+                android:id="@+id/widget_icon"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:src="@drawable/ic_lucide_flame" />
@@ -92,20 +93,20 @@
                 android:layout_marginStart="12dp">
                 
                 <TextView
-                    android:id="@+id/widget_medium_title_text"
+                    android:id="@+id/widget_title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Keep it up!"
+                    android:text="@string/widget_safe_title"
                     android:textColor="@color/text_primary"
                     android:textSize="16sp"
                     android:textStyle="bold"
                     android:fontFamily="sans-serif-medium" />
                     
                 <TextView
-                    android:id="@+id/widget_medium_subtitle_text"
+                    android:id="@+id/widget_text"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Streak secured for today."
+                    android:text="@string/widget_safe_text"
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp"
                     android:layout_marginTop="2dp" />

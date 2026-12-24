@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="widget_day_streak">
+        <item quantity="one">Tag in Folge</item>
+        <item quantity="other">Tage in Folge</item>
+    </plurals>
+    <string name="widget_preview_days">Tage in Folge</string>
+    <string name="widget_safe_title">Heute eingetragen</string>
+    <string name="widget_safe_text">Deine Serie ist sicher.</string>
+    <string name="widget_risk_title">Noch nichts eingetragen</string>
+    <string name="widget_risk_text">Trag eine Mahlzeit ein, damit deine Serie bleibt.</string>
+    <string name="widget_none_title">Starte eine Serie</string>
+    <string name="widget_none_text">Trag heute deine erste Mahlzeit ein.</string>
+    <string name="widget_description">Wie viele Tage in Folge du deine Mahlzeiten eingetragen hast</string>
+</resources>
