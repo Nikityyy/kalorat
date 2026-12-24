@@ -327,6 +327,16 @@ class UserModel extends HiveObject {
     );
   }
 
+  /// The same user as a guest: nothing of the account they were signed in to.
+  UserModel withoutAccount() => UserModel.fromJson({
+    ...toJson(),
+    'isGuest': true,
+    'supabaseUserId': null,
+    'email': null,
+    'photoUrl': null,
+    'lastSyncTimestamp': null,
+  });
+
   // --------------- Serialization ---------------
 
   Map<String, dynamic> toJson() => {

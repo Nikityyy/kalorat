@@ -150,6 +150,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get apiKeyInfo => 'Enter or change your API key from ai.dev.';
 
   @override
+  String get apiKeyWorks => 'The API key works.';
+
+  @override
+  String get connectionProblem =>
+      'That didn\'t work. Check your connection and try again.';
+
+  @override
   String get exportData => 'Export data';
 
   @override
@@ -248,9 +255,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String ageYears(int age) {
     return '$age years';
   }
-
-  @override
-  String get saveChanges => 'Save changes';
 
   @override
   String get data => 'Data';
@@ -558,9 +562,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountSection => 'Your data is stored locally only';
-
-  @override
-  String get settingsSaved => 'Settings saved';
 
   @override
   String get logOutConfirm => 'Are you sure you want to log out?';

@@ -374,6 +374,18 @@ abstract class AppLocalizations {
   /// **'API-Key von ai.dev eintragen oder ändern.'**
   String get apiKeyInfo;
 
+  /// No description provided for @apiKeyWorks.
+  ///
+  /// In de, this message translates to:
+  /// **'Der API-Key funktioniert.'**
+  String get apiKeyWorks;
+
+  /// No description provided for @connectionProblem.
+  ///
+  /// In de, this message translates to:
+  /// **'Das hat nicht geklappt. Prüfe deine Verbindung und versuch es noch einmal.'**
+  String get connectionProblem;
+
   /// No description provided for @exportData.
   ///
   /// In de, this message translates to:
@@ -565,12 +577,6 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'{age} Jahre'**
   String ageYears(int age);
-
-  /// No description provided for @saveChanges.
-  ///
-  /// In de, this message translates to:
-  /// **'Änderungen speichern'**
-  String get saveChanges;
 
   /// No description provided for @data.
   ///
@@ -1165,12 +1171,6 @@ abstract class AppLocalizations {
   /// In de, this message translates to:
   /// **'Deine Daten werden nur lokal gespeichert'**
   String get accountSection;
-
-  /// No description provided for @settingsSaved.
-  ///
-  /// In de, this message translates to:
-  /// **'Einstellungen gespeichert'**
-  String get settingsSaved;
 
   /// No description provided for @logOutConfirm.
   ///

@@ -9,7 +9,9 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/app_typography.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import '../../utils/app_logger.dart';
 import '../../utils/haptics.dart';
+import '../../utils/platform_utils.dart';
 
 /// Login step in onboarding flow after API key entry.
 /// Shows Google Sign-In on both platforms, Apple Sign-In on iOS only.
@@ -63,11 +65,7 @@ class _LoginStepState extends State<LoginStep> {
     try {
       final provider = context.read<AppProvider>();
       // Sync Supabase user to AppProvider and fetch cloud data
-      await provider.loginWithSupabase(
-        userId: user.id,
-        email: user.email ?? '',
-        photoUrl: user.userMetadata?['avatar_url'] as String?,
-      );
+      await provider.signedIn(user);
       // Wait a tick to ensure UI updates before moving on
       if (mounted) {
         setState(() => _isLoading = false);
@@ -90,37 +88,23 @@ class _LoginStepState extends State<LoginStep> {
     });
 
     try {
-      final (response, photoUrl) = await _authService.signInWithGoogle();
-      if (response.user != null && mounted) {
-        // Update provider with auth info
-        final provider = context.read<AppProvider>();
-        await provider.loginWithSupabase(
-          userId: response.user!.id,
-          email: response.user!.email ?? '',
-          photoUrl: photoUrl,
-        );
-
-        // Notify parent that login succeeded (to refresh data)
-        widget.onLoginSuccess?.call();
-
-        widget.onNext();
+      final account = await _authService.signInWithGoogle();
+      if (!mounted) return;
+      if (account == null) {
+        // The web app is leaving for Google's page, and keeps waiting.
+        if (!PlatformUtils.isWeb) setState(() => _isLoading = false);
+        return;
       }
+      await context.read<AppProvider>().signedIn(account);
+      widget.onLoginSuccess?.call();
+      widget.onNext();
     } catch (e) {
-      // Don't show error if user just cancelled or if it's the expected Web Redirect
-      final errorStr = e.toString();
-      // "302" is the status code we manually threw for redirect
-      if (errorStr.contains('302') ||
-          errorStr.contains('Redirecting') ||
-          errorStr.toLowerCase().contains('cancel')) {
-        // Do nothing, browser is handling it or user cancelled
-      } else if (mounted) {
-        setState(() => _error = e.toString());
-      }
-    } finally {
-      // If we are redirecting, we might not want to stop loading to keep UI stable until unload
-      if (mounted && _error != null) {
-        setState(() => _isLoading = false);
-      }
+      AppLogger.error('LoginStep', 'Sign-in failed', e);
+      if (!mounted) return;
+      setState(() {
+        _error = context.l10n.connectionProblem;
+        _isLoading = false;
+      });
     }
   }
 
@@ -177,7 +161,9 @@ class _LoginStepState extends State<LoginStep> {
               ),
               child: Text(
                 _error!,
-                style: AppTypography.bodySmall.copyWith(color: AppColors.negative),
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.negative,
+                ),
               ),
             ),
           ],

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../utils/platform_utils.dart';
@@ -23,60 +25,78 @@ class AuthService {
   /// User's Supabase UID if signed in.
   String? get userId => currentUser?.id;
 
-  /// Sign in with Google. Works on both Android and iOS.
-  Future<(AuthResponse, String?)> signInWithGoogle() async {
-    // Web-specific handling: Use Supabase OAuth redirect flow
+  /// Signs in with a Google account. Null when the user gave up, or when the
+  /// browser leaves the web app for Google's page: it comes back signed in.
+  Future<User?> signInWithGoogle() async {
     if (PlatformUtils.isWeb) {
-      // Get current URL dynamically (works for localhost, GitHub Pages, any host)
-      final redirectUrl = Uri.base.toString();
-
       await _client.auth.signInWithOAuth(
         OAuthProvider.google,
-        redirectTo: redirectUrl,
+        redirectTo: Uri.base.toString(),
       );
-      // On web, this triggers a redirect, so we never strictly "return" a signed-in user here
-      // in the same session before the page reload.
-      // We throw a special exception or return dummy data to signal 'redirecting'.
-      throw const AuthException('Redirecting to Google...', statusCode: '302');
+      return null;
     }
+    return PlatformUtils.isIOS ? _signInWithSafari() : _signInOnAndroid();
+  }
 
-    // Mobile handling (iOS/Android): Use native Google Sign-In
-    // iOS client ID (from Google Cloud Console)
-    // Set to null if not using iOS or if relying on Firebase/GoogleService-Info.plist
-    const String? iosClientId = null;
+  /// Google's page in Safari, which returns through [_iosRedirect]. Google's
+  /// own iOS login is bound to one bundle id, and SideStore changes it.
+  Future<User?> _signInWithSafari() async {
+    final signedIn = _client.auth.onAuthStateChange
+        .firstWhere((state) => state.event == AuthChangeEvent.signedIn)
+        .timeout(const Duration(minutes: 5));
+    final opened = await _client.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: _iosRedirect,
+    );
+    if (!opened) {
+      signedIn.ignore();
+      return null;
+    }
+    try {
+      return (await signedIn).session?.user;
+    } on TimeoutException {
+      return null;
+    }
+  }
 
-    // Web Client ID from Google Cloud Console - REQUIRED for Android to receive ID token
-    // This is the OAuth 2.0 Client ID of type "Web application" (same one used for Supabase)
-    // Get this from: Google Cloud Console > APIs & Services > Credentials > OAuth 2.0 Client IDs
-    const String webClientId =
-        '858277632380-p1juadqdn8pph9aipa6ju6esusi3f9f4.apps.googleusercontent.com';
+  /// The scheme is in ios/Runner/Info.plist, the whole address among the
+  /// redirect URLs of the Supabase project.
+  static const _iosRedirect = 'kalorat://login';
 
-    final googleSignIn = GoogleSignIn(
-      clientId: PlatformUtils.isIOS ? iosClientId : null,
-      serverClientId: webClientId, // Required for ID token on Android
+  Future<User?> _signInOnAndroid() async {
+    final google = GoogleSignIn(
+      // The web client of the Supabase project; Google issues the ID token
+      // for it.
+      serverClientId:
+          '858277632380-p1juadqdn8pph9aipa6ju6esusi3f9f4.apps.googleusercontent.com',
       scopes: ['openid', 'email', 'profile'],
     );
-
-    var startGoogleUser = await googleSignIn.signIn();
-    if (startGoogleUser == null) {
-      throw const AuthException('Google sign-in was cancelled');
-    }
-
-    var googleAuth = await startGoogleUser.authentication;
-    var idToken = googleAuth.idToken;
-    var accessToken = googleAuth.accessToken;
-
-    if (idToken == null) {
-      throw const AuthException('No ID token received from Google');
-    }
-
+    final account = await google.signIn();
+    if (account == null) return null;
+    final tokens = await account.authentication;
+    final idToken = tokens.idToken;
+    if (idToken == null) throw const AuthException('No ID token from Google');
     final response = await _client.auth.signInWithIdToken(
       provider: OAuthProvider.google,
       idToken: idToken,
-      accessToken: accessToken,
+      accessToken: tokens.accessToken,
     );
+    return response.user;
+  }
 
-    return (response, startGoogleUser.photoUrl);
+  /// Whether the session still holds, after renewing it. False when the user
+  /// has to sign in again; throws when the server cannot be reached.
+  Future<bool> refreshSession() async {
+    if (_client.auth.currentSession == null) return false;
+    try {
+      await _client.auth.refreshSession();
+      return true;
+    } on AuthRetryableFetchException {
+      rethrow;
+    } on AuthException {
+      await _client.auth.signOut(scope: SignOutScope.local);
+      return false;
+    }
   }
 
   /// Sign out and return to guest mode.
@@ -99,6 +119,7 @@ class AuthService {
       // Fallback: manual data deletion if RPC fails or doesn't exist
       await _client.from('meals').delete().eq('user_id', user.id);
       await _client.from('weights').delete().eq('user_id', user.id);
+      await _client.from('sync_tombstones').delete().eq('user_id', user.id);
       await _client.from('profiles').delete().eq('id', user.id);
     }
 

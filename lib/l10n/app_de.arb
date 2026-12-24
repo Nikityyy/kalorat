@@ -53,6 +53,8 @@
   "language": "Sprache",
   "apiKey": "API-Key",
   "apiKeyInfo": "API-Key von ai.dev eintragen oder ändern.",
+  "apiKeyWorks": "Der API-Key funktioniert.",
+  "connectionProblem": "Das hat nicht geklappt. Prüfe deine Verbindung und versuch es noch einmal.",
   "exportData": "Daten exportieren",
   "exportMarkdown": "Markdown exportieren",
   "reportTitle": "Kalorat - Ernährungsbericht",
@@ -92,7 +94,6 @@
       }
     }
   },
-  "saveChanges": "Änderungen speichern",
   "data": "Daten",
   "importSuccessful": "Import erfolgreich",
   "importFailed": "Import fehlgeschlagen",
@@ -209,7 +210,6 @@
   "syncComplete": "Synchronisierung abgeschlossen",
   "accountDeleted": "Konto gelöscht",
   "accountSection": "Deine Daten werden nur lokal gespeichert",
-  "settingsSaved": "Einstellungen gespeichert",
   "logOutConfirm": "Möchtest du dich wirklich abmelden?",
   "loggedOut": "Erfolgreich abgemeldet",
   "error": "Fehler",

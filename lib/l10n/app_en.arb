@@ -53,6 +53,8 @@
   "language": "Language",
   "apiKey": "API key",
   "apiKeyInfo": "Enter or change your API key from ai.dev.",
+  "apiKeyWorks": "The API key works.",
+  "connectionProblem": "That didn't work. Check your connection and try again.",
   "exportData": "Export data",
   "exportMarkdown": "Export Markdown",
   "reportTitle": "Kalorat - Nutrition Report",
@@ -92,7 +94,6 @@
       }
     }
   },
-  "saveChanges": "Save changes",
   "data": "Data",
   "importSuccessful": "Import successful",
   "importFailed": "Import failed",
@@ -209,7 +210,6 @@
   "syncComplete": "Sync complete",
   "accountDeleted": "Account deleted",
   "accountSection": "Your data is stored locally only",
-  "settingsSaved": "Settings saved",
   "logOutConfirm": "Are you sure you want to log out?",
   "loggedOut": "Logged out successfully",
   "error": "Error",
