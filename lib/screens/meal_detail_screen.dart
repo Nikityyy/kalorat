@@ -888,7 +888,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
     }
 
     final label = serving
-        ? '${_portionMultiplier.toStringAsFixed(1)}×'
+        ? '${context.oneDecimal(_portionMultiplier)}×'
         : '${(_portionMultiplier * _meal.quantityPerUnit).round()} ${displayUnitFor(_meal.portionUnit)}';
     return Container(
       height: 54,
@@ -1302,7 +1302,7 @@ class _MealDetailScreenState extends State<MealDetailScreen> {
 
   String _formatPer100Macro(double? value) {
     if (value == null) return '-';
-    return '${value.toStringAsFixed(1)}g';
+    return '${context.oneDecimal(value)}g';
   }
 }
 
@@ -1373,7 +1373,7 @@ class _MacroRow extends StatelessWidget {
     final weight = strong ? FontWeight.w600 : FontWeight.w400;
     return Semantics(
       button: true,
-      label: '$label ${grams.toStringAsFixed(1)} ${context.l10n.grams}',
+      label: '$label ${context.oneDecimal(grams)} ${context.l10n.grams}',
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -1399,7 +1399,7 @@ class _MacroRow extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    grams.toStringAsFixed(1),
+                    context.oneDecimal(grams),
                     style: AppTypography.number(size: 17, weight: weight),
                   ),
                   Text(

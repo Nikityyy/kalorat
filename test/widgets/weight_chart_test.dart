@@ -20,6 +20,12 @@ void main() {
     expect(trend.last.y, 70);
   });
 
+  test('the axis has round steps around the weights', () {
+    expect(weightAxis(80, 82.6), (min: 79.0, max: 83.0, step: 1.0));
+    expect(weightAxis(75, 75), (min: 74.5, max: 75.5, step: 0.5));
+    expect(weightAxis(70, 95), (min: 60.0, max: 100.0, step: 10.0));
+  });
+
   testWidgets('sparse ranges fit their data and mark the selected range', (
     tester,
   ) async {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import '../../l10n/app_localizations.dart';
@@ -43,6 +45,30 @@ List<FlSpot> linearWeightTrend(List<FlSpot> spots) {
   ];
 }
 
+/// The chart's lowest and highest line and the step between lines: round
+/// numbers with a little room around the weights.
+({double min, double max, double step}) weightAxis(
+  double lowest,
+  double highest,
+) {
+  final room = math.max((highest - lowest) * 0.1, 0.3);
+  final span = highest - lowest + 2 * room;
+  final step = const [
+    0.5,
+    1.0,
+    2.0,
+    5.0,
+    10.0,
+    20.0,
+    50.0,
+  ].firstWhere((s) => span / s <= 5, orElse: () => 100);
+  return (
+    min: ((lowest - room) / step).floor() * step,
+    max: ((highest + room) / step).ceil() * step,
+    step: step,
+  );
+}
+
 class WeightChart extends StatefulWidget {
   final List<WeightModel> weights;
 
@@ -85,7 +111,7 @@ class _WeightChartState extends State<WeightChart> {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
-                latest.weight.toStringAsFixed(1),
+                context.oneDecimal(latest.weight),
                 style: AppTypography.hero(size: 44),
               ),
               const SizedBox(width: 6),
@@ -100,7 +126,7 @@ class _WeightChartState extends State<WeightChart> {
               padding: const EdgeInsets.only(top: 4),
               child: MonoDigits(
                 l10n.weeklyDifference(
-                  '${difference >= 0 ? '+' : '−'}${difference.abs().toStringAsFixed(1)}',
+                  '${difference >= 0 ? '+' : '−'}${context.oneDecimal(difference.abs())}',
                 ),
                 style: AppTypography.secondary,
               ),
@@ -145,10 +171,7 @@ class _WeightChartState extends State<WeightChart> {
     final trend = linearWeightTrend(spots);
     final lowest = spots.map((spot) => spot.y).reduce((a, b) => a < b ? a : b);
     final highest = spots.map((spot) => spot.y).reduce((a, b) => a > b ? a : b);
-    var minY = (lowest - 1).floorToDouble();
-    var maxY = (highest + 1).ceilToDouble();
-    if (minY == maxY) maxY = minY + 2;
-    final yInterval = (maxY - minY) / 4;
+    final (min: minY, max: maxY, :step) = weightAxis(lowest, highest);
     final xInterval = switch (_range) {
       _WeightRange.week => 1.0,
       _WeightRange.month ||
@@ -166,7 +189,7 @@ class _WeightChartState extends State<WeightChart> {
         baselineY: minY,
         gridData: FlGridData(
           drawVerticalLine: false,
-          horizontalInterval: yInterval,
+          horizontalInterval: step,
           getDrawingHorizontalLine: (_) =>
               FlLine(color: AppColors.border, strokeWidth: 1),
         ),
@@ -180,10 +203,10 @@ class _WeightChartState extends State<WeightChart> {
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
-              interval: yInterval,
+              interval: step,
               reservedSize: 44,
               getTitlesWidget: (value, _) => Text(
-                value.toStringAsFixed(1),
+                step < 1 ? context.oneDecimal(value) : value.round().toString(),
                 style: AppTypography.number(
                   size: 12,
                   weight: FontWeight.w400,
@@ -225,7 +248,11 @@ class _WeightChartState extends State<WeightChart> {
             ),
           ),
         ),
-        borderData: FlBorderData(show: false),
+        borderData: FlBorderData(
+          border: Border.symmetric(
+            horizontal: BorderSide(color: AppColors.border),
+          ),
+        ),
         lineBarsData: [
           LineChartBarData(
             spots: spots,
@@ -252,7 +279,7 @@ class _WeightChartState extends State<WeightChart> {
             getTooltipItems: (touched) => touched.map((spot) {
               final date = plotStart.add(Duration(days: spot.x.round()));
               return LineTooltipItem(
-                '${DateFormat.yMMMd(Localizations.localeOf(context).languageCode).format(date)}\n${spot.y.toStringAsFixed(1)} ${context.l10n.kg}',
+                '${DateFormat.yMMMd(Localizations.localeOf(context).languageCode).format(date)}\n${context.oneDecimal(spot.y)} ${context.l10n.kg}',
                 TextStyle(color: AppColors.onPrimary),
               );
             }).toList(),

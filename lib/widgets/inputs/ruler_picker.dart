@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../extensions/l10n_extension.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_typography.dart';
 import '../../utils/haptics.dart';
@@ -55,8 +56,6 @@ class _RulerPickerState extends State<RulerPicker> {
 
   double _snapValue(double value) => double.parse(value.toStringAsFixed(1));
 
-  String _formatValue(double value) => value.toStringAsFixed(1);
-
   @override
   Widget build(BuildContext context) {
     final int totalSteps = ((widget.maxValue - widget.minValue) * 10).round();
@@ -71,7 +70,7 @@ class _RulerPickerState extends State<RulerPicker> {
           textBaseline: TextBaseline.alphabetic,
           children: [
             Text(
-              _formatValue(_currentValue),
+              context.oneDecimal(_currentValue),
               style: AppTypography.heroNumber.copyWith(
                 fontSize: 64,
                 color: AppColors.primary,

@@ -11,11 +11,15 @@ class WeightList extends StatefulWidget {
   final Function(WeightModel) onDelete;
   final Function(WeightModel) onEdit;
 
+  /// Marks weights that still have to reach the cloud.
+  final bool showPending;
+
   const WeightList({
     super.key,
     required this.weights,
     required this.onDelete,
     required this.onEdit,
+    this.showPending = true,
   });
 
   @override
@@ -72,12 +76,12 @@ class _WeightListState extends State<WeightList> {
               style: AppTypography.body,
             ),
           ),
-          if (weight.isPending) ...[
+          if (widget.showPending && weight.isPending) ...[
             Icon(Icons.cloud_upload_outlined, size: 16, color: AppColors.ink3),
             const SizedBox(width: 8),
           ],
           Text(
-            weight.weight.toStringAsFixed(1),
+            context.oneDecimal(weight.weight),
             style: AppTypography.number(size: 17),
           ),
           Text(' ${l10n.kg}', style: AppTypography.secondary),

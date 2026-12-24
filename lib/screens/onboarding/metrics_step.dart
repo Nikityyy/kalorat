@@ -139,11 +139,11 @@ class WeightScalePicker extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       slider: true,
-      value: '${value.toStringAsFixed(1)} $unit',
+      value: '${context.oneDecimal(value)} $unit',
       increasedValue:
-          '${(value + 0.1).clamp(minValue, maxValue).toStringAsFixed(1)} $unit',
+          '${context.oneDecimal((value + 0.1).clamp(minValue, maxValue))} $unit',
       decreasedValue:
-          '${(value - 0.1).clamp(minValue, maxValue).toStringAsFixed(1)} $unit',
+          '${context.oneDecimal((value - 0.1).clamp(minValue, maxValue))} $unit',
       onIncrease: () => _setValue(value + 0.1),
       onDecrease: () => _setValue(value - 0.1),
       child: Column(
@@ -191,7 +191,7 @@ class WeightScalePicker extends StatelessWidget {
                           textBaseline: TextBaseline.alphabetic,
                           children: [
                             Text(
-                              value.toStringAsFixed(1),
+                              context.oneDecimal(value),
                               style: AppTypography.heroNumber.copyWith(
                                 fontSize: 48,
                                 color: AppColors.primary,
@@ -275,19 +275,17 @@ class ScalePainter extends CustomPainter {
     }
 
     final needleAngle = math.pi + math.pi * fraction;
-    final needleEnd = Offset(
-      center.dx + math.cos(needleAngle) * (radius - 40),
-      center.dy + math.sin(needleAngle) * (radius - 40),
-    );
+    Offset onNeedle(double distance) =>
+        center + Offset.fromDirection(needleAngle, distance);
+    // Only the tip of a needle: a whole one would run through the number.
     canvas.drawLine(
-      center,
-      needleEnd,
+      onNeedle(radius - 56),
+      onNeedle(radius - 18),
       Paint()
         ..color = AppColors.text
         ..strokeWidth = 5
         ..strokeCap = StrokeCap.round,
     );
-    canvas.drawCircle(center, 8, Paint()..color = AppColors.primary);
   }
 
   @override

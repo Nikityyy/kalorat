@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:kalorat/theme/app_colors.dart';
 import 'package:kalorat/extensions/l10n_extension.dart';
 import 'package:kalorat/extensions/validation_l10n.dart';
@@ -29,12 +29,14 @@ class _AddWeightScreenState extends State<AddWeightScreen> {
     _selectedDate = widget.initialWeight?.date ?? DateTime.now();
     final provider = context.read<AppProvider>();
     final weights = provider.weights;
+    final weight =
+        widget.initialWeight?.weight ??
+        weights.firstOrNull?.weight ??
+        provider.user?.weight;
     _weightController = TextEditingController(
-      text: widget.initialWeight != null
-          ? widget.initialWeight!.weight.toStringAsFixed(1)
-          : weights.isNotEmpty
-          ? weights.first.weight.toStringAsFixed(1)
-          : provider.user?.weight.toStringAsFixed(1) ?? '',
+      text: weight == null
+          ? ''
+          : NumberFormat('0.0', provider.language).format(weight),
     );
   }
 
@@ -153,8 +155,8 @@ class _AddWeightScreenState extends State<AddWeightScreen> {
         context,
         title: context.l10n.largeWeightJump,
         message: context.l10n.confirmWeightJump(
-          previous.toStringAsFixed(1),
-          weight.toStringAsFixed(1),
+          context.oneDecimal(previous),
+          context.oneDecimal(weight),
         ),
         confirmLabel: context.l10n.save,
       );

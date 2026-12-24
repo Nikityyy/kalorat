@@ -236,6 +236,7 @@ class _ProgressScreenState extends State<ProgressScreen>
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
                   child: WeightList(
                     weights: weights,
+                    showPending: !(provider.user?.isGuest ?? true),
                     onEdit: (weight) => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -709,10 +710,10 @@ class _BodyRows extends StatelessWidget {
         children: [
           _Row(
             title: l10n.bmi,
-            value: '${user.bmi.toStringAsFixed(1)} · $category',
+            value: '${context.oneDecimal(user.bmi)} · $category',
             detail: l10n.healthyRange(
-              user.minHealthyWeight.toStringAsFixed(1),
-              user.maxHealthyWeight.toStringAsFixed(1),
+              context.oneDecimal(user.minHealthyWeight),
+              context.oneDecimal(user.maxHealthyWeight),
             ),
           ),
           _Row(
