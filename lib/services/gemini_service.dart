@@ -435,9 +435,11 @@ class GeminiService {
     }
   }
 
-  /// Whether another model may succeed where this one failed.
+  /// Whether another model may succeed where this one failed. About one
+  /// Flash Lite answer in ninety ends in an endless number and is cut off.
   static bool _isRetryable(GeminiError error) =>
       error.type == GeminiErrorType.rateLimited ||
+      error.type == GeminiErrorType.parseError ||
       RegExp(r'HTTP (404|500|503)').hasMatch(error.technicalDetails ?? '');
 
   /// Turns a request failure into a [GeminiError] and rests the model when

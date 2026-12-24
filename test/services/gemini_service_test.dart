@@ -630,6 +630,35 @@ void main() {
         expect(paths.last, contains('gemini-flash-latest'));
       });
 
+      test('an answer cut off midway hands over to Flash', () async {
+        final testFile = File('${tempDir.path}/cut_off_test.jpg');
+        await testFile.writeAsBytes(base64Decode(_dummyBase64Jpeg));
+        final client = MockClient((request) async {
+          final answer = jsonEncode(
+            gramsAnswer([item('Reis', 'rice_white_cooked', 100)]),
+          );
+          return http.StreamedResponse(
+            Stream.value(
+              utf8.encode(
+                _sseTextEvent(
+                  request.url.path.contains('lite')
+                      ? '${answer.substring(0, answer.length ~/ 2)}00000000'
+                      : answer,
+                ),
+              ),
+            ),
+            200,
+          );
+        });
+
+        final result = await GeminiService(
+          apiKey: 'cut_off_key',
+          client: client,
+        ).analyzeMeal([testFile.path], useAccurateMode: false);
+
+        expect(result!['calories'], closeTo(130, 0.01));
+      });
+
       test(
         'accurate mode calls Flash only when every estimate failed',
         () async {
