@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -129,6 +130,7 @@ void main() {
     await database.saveMeal(TestData.sampleMeal(id: 'm1', photoPaths: [ref]));
 
     await database.deleteMeal('m1');
+    await database.photoCleanup;
 
     expect(await photos.read(ref), isNull);
   });
@@ -148,6 +150,7 @@ void main() {
     await pending.put(DatabaseService.pendingPhotosKey, [pendingCapture]);
 
     await database.deleteMeal('m1');
+    await database.photoCleanup;
 
     expect(await photos.read(shared), [1], reason: 'meal m2 still shows it');
     expect(await photos.read(pendingCapture), [2], reason: 'still in review');
@@ -241,5 +244,114 @@ void main() {
       PhotoStore.boxName,
     ).delete(ref.substring('kphoto:'.length));
     expect(await reopened.read(ref), bytes);
+  });
+
+  test('a photo has a place before its bytes are ready', () async {
+    final bytes = Completer<Uint8List>();
+    final (:ref, :stored) = photos.saveLater(bytes.future);
+    final reading = photos.read(ref);
+
+    bytes.complete(Uint8List.fromList([1, 2]));
+    await stored;
+
+    expect(await reading, [1, 2]);
+    final reopened = PhotoStore(Hive.lazyBox<Uint8List>(PhotoStore.boxName));
+    expect(await reopened.read(ref), [1, 2]);
+  });
+
+  test(
+    'a photo that never arrives or is deleted first leaves nothing',
+    () async {
+      final failed = photos.saveLater(Future.error(StateError('unreadable')));
+      await expectLater(failed.stored, throwsStateError);
+      expect(await photos.read(failed.ref), isNull);
+
+      final bytes = Completer<Uint8List>();
+      final deleted = photos.saveLater(bytes.future);
+      await photos.delete(deleted.ref);
+      bytes.complete(Uint8List.fromList([1]));
+      await deleted.stored;
+      expect(await photos.read(deleted.ref), isNull);
+      expect(Hive.lazyBox<Uint8List>(PhotoStore.boxName).keys, isEmpty);
+    },
+  );
+
+  group('on a phone', () {
+    late PhotoStore files;
+
+    setUp(() {
+      files = PhotoStore(
+        Hive.lazyBox<Uint8List>(PhotoStore.boxName),
+        directory: directory.path,
+      );
+      PhotoStore.instance = files;
+    });
+
+    List<String> photoFiles() => [
+      for (final file in directory.listSync())
+        if (file.path.endsWith('.jpg')) file.path,
+    ];
+
+    test('photos survive the app folder moving, as iPhones do', () async {
+      final path = await files.save(Uint8List.fromList([1, 2]));
+      final name = path.split('/').last;
+      final reopened = PhotoStore(null, directory: directory.path);
+      expect(await reopened.read('/old/install/Documents/$name'), [1, 2]);
+    });
+
+    test('a deleted meal takes its photo files along', () async {
+      final shared = await files.save(Uint8List.fromList([1]));
+      final own = await files.save(Uint8List.fromList([2]));
+      final foreign = File('${directory.path}/holiday.jpg')
+        ..writeAsBytesSync([3]);
+      await database.saveMeal(
+        TestData.sampleMeal(id: 'm1', photoPaths: [shared, own, foreign.path]),
+      );
+      await database.saveMeal(
+        TestData.sampleMeal(
+          id: 'm2',
+          photoPaths: ['/old/install/${shared.split('/').last}'],
+        ),
+      );
+
+      await database.deleteMeal('m1');
+      await database.photoCleanup;
+
+      expect(await files.read(shared), [1], reason: 'meal m2 still shows it');
+      expect(File(own).existsSync(), isFalse);
+      expect(foreign.existsSync(), isTrue, reason: 'not written by the store');
+    });
+
+    test('old photo files nothing uses are cleaned up', () async {
+      final old = DateTime.now()
+          .subtract(PhotoStore.orphanMinAge * 2)
+          .millisecondsSinceEpoch;
+      for (final name in ['meal_$old.jpg', 'meal_$old-used.jpg']) {
+        File('${directory.path}/$name').writeAsBytesSync([1]);
+      }
+      final recent = await files.save(Uint8List.fromList([2]));
+      await database.saveMeal(
+        TestData.sampleMeal(
+          id: 'm1',
+          photoPaths: ['${directory.path}/meal_$old-used.jpg'],
+        ),
+      );
+
+      expect(await database.deleteOrphanPhotos(), 1);
+
+      expect(photoFiles(), hasLength(2));
+      expect(await files.read(recent), [2]);
+    });
+
+    test('a backup holds the photos, not their paths', () async {
+      final path = await files.save(Uint8List.fromList([1, 2, 3]));
+      await database.saveMeal(
+        TestData.sampleMeal(id: 'm1', photoPaths: [path]),
+      );
+      final exported = await database.exportAllWithPhotos();
+      expect((exported['meals'] as List).single['photoPaths'], [
+        base64Encode([1, 2, 3]),
+      ]);
+    });
   });
 }

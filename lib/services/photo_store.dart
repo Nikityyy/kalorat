@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io' show File;
+import 'dart:io' show Directory, File, FileSystemException;
 import 'dart:math';
 import 'dart:ui' as ui;
 
@@ -10,10 +10,10 @@ import 'package:hive/hive.dart';
 
 /// Stores meal photos outside the meal records.
 ///
-/// Web builds used to inline photos as base64 in `meals_box`, which Hive loads
-/// completely at startup. Photos now live in a lazy box and meals keep
-/// `kphoto:<id>` references, so a photo's bytes load only when it is shown.
-/// Native captures keep using file paths; [read] handles every format.
+/// On the web photos live in a lazy Hive box and meals keep `kphoto:<id>`
+/// references, so a photo's bytes load only when it is shown. On phones they
+/// are files in the app's documents, and meals keep their path. [read] takes
+/// both, and the base64 that old web versions kept in the meal itself.
 class PhotoStore {
   static const boxName = 'photos_box';
   static const _refPrefix = 'kphoto:';
@@ -25,6 +25,9 @@ class PhotoStore {
   static PhotoStore instance = PhotoStore(null);
 
   final LazyBox<Uint8List>? _box;
+
+  /// Where photo files live; null on the web.
+  final String? _directory;
   final Random _random = Random();
 
   /// The photos saved last, by reference. They are shown right after they
@@ -39,12 +42,31 @@ class PhotoStore {
     if (_recent.length > _recentLimit) _recent.remove(_recent.keys.first);
   }
 
-  PhotoStore(this._box);
+  PhotoStore(this._box, {String? directory}) : _directory = directory;
 
-  static Future<PhotoStore> open() async =>
-      PhotoStore(await Hive.openLazyBox<Uint8List>(boxName));
+  /// Opens the store; with a [directory], new photos become files there.
+  static Future<PhotoStore> open({String? directory}) async => PhotoStore(
+    await Hive.openLazyBox<Uint8List>(boxName),
+    directory: directory,
+  );
 
   static bool isRef(String path) => path.startsWith(_refPrefix);
+
+  static final _photoFile = RegExp(r'^meal_(\d+)[^/\\]*\.jpg$');
+
+  static String _nameOf(String path) => path.split(RegExp(r'[/\\]')).last;
+
+  /// What identifies a photo: a file by its name alone. An iPhone moves the
+  /// app's folder with every update, so a path kept in a meal goes stale.
+  static String _identity(String path) =>
+      isRef(path) || isInlineBase64(path) ? path : _nameOf(path);
+
+  Future<File> _file(String path) async {
+    final file = File(path);
+    final directory = _directory;
+    if (directory == null || await file.exists()) return file;
+    return File('$directory/${_nameOf(path)}');
+  }
 
   /// A legacy web photo stored directly in the meal as base64. File paths
   /// always contain a `.` (extension) and URLs a `:`; base64 has neither.
@@ -56,63 +78,132 @@ class PhotoStore {
       !path.contains(':');
 
   Future<String> save(Uint8List bytes) async {
+    final (:ref, :stored) = saveLater(Future.value(bytes));
+    await stored;
+    return ref;
+  }
+
+  /// Photos that have a reference but are still being made or written.
+  final Map<String, Future<Uint8List>> _arriving = {};
+
+  /// Gives a photo its reference before its bytes are ready, so a screen can
+  /// show its place at once. [read] waits for [bytes]; [stored] completes
+  /// once they are kept, and fails (forgetting the photo) when [bytes] does.
+  ({String ref, Future<void> stored}) saveLater(Future<Uint8List> bytes) {
     final box = _box;
     if (box == null) throw StateError('Photo store is not open.');
     final id =
         '${DateTime.now().millisecondsSinceEpoch}-${_random.nextInt(0x7FFFFFFF).toRadixString(36)}';
-    await box.put(id, bytes);
-    final ref = '$_refPrefix$id';
-    _remember(ref, bytes);
-    return ref;
+    final directory = _directory;
+    final ref = directory == null
+        ? '$_refPrefix$id'
+        : '$directory/meal_$id.jpg';
+    _arriving[ref] = bytes;
+
+    Future<void> store() async {
+      try {
+        final ready = await bytes;
+        // Deleted before it was there.
+        if (!_arriving.containsKey(ref)) return;
+        _remember(ref, ready);
+        if (directory == null) {
+          await box.put(id, ready);
+        } else {
+          await File(ref).writeAsBytes(ready);
+        }
+        if (!_arriving.containsKey(ref)) await _erase(ref);
+      } finally {
+        _arriving.remove(ref);
+      }
+    }
+
+    return (ref: ref, stored: store());
   }
 
   Future<Uint8List?> read(String path) async {
     if (path.isEmpty) return null;
+    if (_recent.remove(path) case final cached?) {
+      return _recent[path] = cached;
+    }
+    if (_arriving[path] case final arriving?) return arriving;
     if (isRef(path)) {
-      final cached = _recent[path];
-      if (cached != null) {
-        _recent.remove(path);
-        _recent[path] = cached;
-        return cached;
-      }
       final bytes = await _box?.get(path.substring(_refPrefix.length));
       if (bytes != null) _remember(path, bytes);
       return bytes;
     }
     if (isInlineBase64(path)) return base64Decode(path);
-    return XFile(path).readAsBytes();
+    if (kIsWeb) return XFile(path).readAsBytes();
+    final file = await _file(path);
+    return await file.exists() ? file.readAsBytes() : null;
   }
 
+  /// Deletes a photo this store keeps; anything else is left alone.
   Future<void> delete(String path) async {
-    if (!isRef(path)) return;
     _recent.remove(path);
-    await _box?.delete(path.substring(_refPrefix.length));
+    _arriving.remove(path);
+    await _erase(path);
+  }
+
+  Future<void> _erase(String path) async {
+    if (isRef(path)) {
+      await _box?.delete(path.substring(_refPrefix.length));
+    } else if (_directory != null && _photoFile.hasMatch(_nameOf(path))) {
+      try {
+        await File('$_directory/${_nameOf(path)}').delete();
+      } on FileSystemException {
+        // Already gone.
+      }
+    }
+  }
+
+  /// Deletes those of [paths] that nothing in [referenced] uses.
+  Future<void> deleteUnreferenced(
+    Iterable<String> paths,
+    Set<String> referenced,
+  ) async {
+    final used = referenced.map(_identity).toSet();
+    for (final path in paths) {
+      if (!used.contains(_identity(path))) await delete(path);
+    }
   }
 
   /// Deletes stored photos that no meal, pending capture or backup references.
   Future<int> deleteOrphans(Set<String> referencedPaths) async {
-    final box = _box;
-    if (box == null) return 0;
+    final used = referencedPaths.map(_identity).toSet();
     final cutoff = DateTime.now().subtract(orphanMinAge).millisecondsSinceEpoch;
-    final orphans = box.keys.where((key) {
-      if (referencedPaths.contains('$_refPrefix$key')) return false;
-      final createdAt = int.tryParse(key.toString().split('-').first);
-      return createdAt != null && createdAt < cutoff;
-    }).toList();
-    for (final key in orphans) {
-      _recent.remove('$_refPrefix$key');
+    bool orphaned(String path, String? takenAt) {
+      final createdAt = int.tryParse(takenAt ?? '');
+      return createdAt != null &&
+          createdAt < cutoff &&
+          !used.contains(_identity(path));
     }
-    await box.deleteAll(orphans);
+
+    final orphans = [
+      for (final key in _box?.keys ?? const [])
+        if (orphaned('$_refPrefix$key', '$key'.split('-').first))
+          '$_refPrefix$key',
+      if (_directory case final directory?)
+        await for (final entry in Directory(directory).list())
+          if (entry is File &&
+              orphaned(
+                entry.path,
+                _photoFile.firstMatch(_nameOf(entry.path))?.group(1),
+              ))
+            entry.path,
+    ];
+    for (final path in orphans) {
+      await delete(path);
+    }
     return orphans.length;
   }
 
   /// Image for [path]; [cacheWidth] decodes thumbnails small.
-  ImageProvider imageProvider(String path, {int? cacheWidth}) {
-    final ImageProvider provider = kIsWeb || isRef(path) || isInlineBase64(path)
-        ? StoredPhotoImage(this, path)
-        : FileImage(File(path));
-    return ResizeImage.resizeIfNeeded(cacheWidth, null, provider);
-  }
+  ImageProvider imageProvider(String path, {int? cacheWidth}) =>
+      ResizeImage.resizeIfNeeded(
+        cacheWidth,
+        null,
+        StoredPhotoImage(this, path),
+      );
 }
 
 class StoredPhotoImage extends ImageProvider<StoredPhotoImage> {

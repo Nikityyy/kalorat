@@ -13,9 +13,9 @@ Future<void> savePhotoToGallery(BuildContext context, String photo) async {
   final l10n = context.l10n;
   var saved = true;
   try {
+    final bytes = await PhotoStore.instance.read(photo);
+    if (bytes == null) throw StateError('Photo not found');
     if (kIsWeb) {
-      final bytes = await PhotoStore.instance.read(photo);
-      if (bytes == null) throw StateError('Photo not found');
       await SharePlus.instance.share(
         ShareParams(
           files: [
@@ -28,7 +28,7 @@ Future<void> savePhotoToGallery(BuildContext context, String photo) async {
         ),
       );
     } else {
-      await Gal.putImage(photo, album: 'Kalorat');
+      await Gal.putImageBytes(bytes, album: 'Kalorat');
     }
   } catch (_) {
     saved = false;

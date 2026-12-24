@@ -389,6 +389,7 @@ class _PhotoTile extends StatelessWidget {
         Positioned.fill(
           child: Container(
             decoration: BoxDecoration(
+              color: AppColors.border.withValues(alpha: 0.35),
               borderRadius: BorderRadius.circular(AppTheme.borderRadius),
               border: Border.all(
                 color: lifted ? AppColors.primary : AppColors.border,
@@ -399,7 +400,20 @@ class _PhotoTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppTheme.borderRadius),
               child: Hero(
                 tag: heroTag,
-                child: Image(image: image, fit: BoxFit.cover),
+                child: Image(
+                  image: image,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  // A photo still being read keeps its place and fades in.
+                  frameBuilder: (_, child, frame, atOnce) => atOnce
+                      ? child
+                      : AnimatedOpacity(
+                          opacity: frame == null ? 0 : 1,
+                          duration: const Duration(milliseconds: 120),
+                          child: child,
+                        ),
+                  errorBuilder: (_, _, _) => const SizedBox.expand(),
+                ),
               ),
             ),
           ),

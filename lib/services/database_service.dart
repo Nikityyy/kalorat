@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:hive_flutter/hive_flutter.dart';
@@ -62,11 +63,12 @@ class DatabaseService {
   Future<void> init() async {
     // On web, Hive uses IndexedDB and doesn't need a path
     // On mobile, use the documents directory
+    String? directory;
     if (PlatformUtils.isWeb) {
       await Hive.initFlutter();
     } else {
-      final appDocDir = await getApplicationDocumentsDirectory();
-      await Hive.initFlutter(appDocDir.path);
+      directory = (await getApplicationDocumentsDirectory()).path;
+      Hive.init(directory);
     }
 
     // Register adapters
@@ -88,7 +90,7 @@ class DatabaseService {
       _openBoxWithFallback<MealModel>(mealsBoxName),
       _openBoxWithFallback<WeightModel>(weightsBoxName),
       _openBoxWithFallback('settings_box'),
-      PhotoStore.open().then((store) => photoStore = store),
+      PhotoStore.open(directory: directory).then((store) => photoStore = store),
     ]);
     _userBox = boxes[0] as Box<UserModel>;
     _mealsBox = boxes[1] as Box<MealModel>;
@@ -318,7 +320,10 @@ class DatabaseService {
 
   List<MealModel> getPendingMeals() {
     final meals = _cachedAllMeals ?? _mealsBox.values;
-    return [for (final meal in meals) if (meal.isPending) meal];
+    return [
+      for (final meal in meals)
+        if (meal.isPending) meal,
+    ];
   }
 
   Future<MealModel> saveMeal(MealModel meal) async {
@@ -381,8 +386,9 @@ class DatabaseService {
 
     _cachedAllMeals?.removeWhere((m) => m.id == mealId);
     await _mealsBox.delete(key);
-    if (meal != null && meal.photoPaths.any(PhotoStore.isRef)) {
-      await _deleteUnreferencedPhotos(meal.photoPaths);
+    // Cleaned up behind the back of the screen the meal just left.
+    if (meal != null && meal.photoPaths.isNotEmpty) {
+      unawaited(photoCleanup = _deleteUnreferencedPhotos(meal.photoPaths));
     }
   }
 
@@ -493,7 +499,7 @@ class DatabaseService {
       final json = Map<String, dynamic>.from(meal as Map);
       final inlined = <String>[];
       for (final path in List<String>.from(json['photoPaths'] as List)) {
-        if (!PhotoStore.isRef(path)) {
+        if (PhotoStore.isInlineBase64(path)) {
           inlined.add(path);
           continue;
         }
@@ -602,7 +608,8 @@ class DatabaseService {
         continue;
       }
       final raw = base64Decode(path);
-      final bytes = await downscaleForStorage(raw);
+      // A photo this device cannot read is kept as it is, not lost.
+      final bytes = await downscaleForStorage(raw).catchError((_) => raw);
       result.add(await PhotoStore.instance.save(bytes));
     }
     return result;
@@ -675,18 +682,17 @@ class DatabaseService {
     return _cachedBackupPhotoRefs = {
       for (final meal in meals)
         for (final path in (meal as Map)['photoPaths'] as List? ?? const [])
-          if (path is String && PhotoStore.isRef(path)) path,
+          if (path is String) path,
     };
   }
 
-  Future<void> _deleteUnreferencedPhotos(List<String> paths) async {
-    final referenced = await _referencedPhotoPaths();
-    for (final path in paths) {
-      if (PhotoStore.isRef(path) && !referenced.contains(path)) {
-        await PhotoStore.instance.delete(path);
-      }
-    }
-  }
+  /// The photo cleanup of the last deleted meal.
+  @visibleForTesting
+  Future<void> photoCleanup = Future.value();
+
+  Future<void> _deleteUnreferencedPhotos(List<String> paths) async => PhotoStore
+      .instance
+      .deleteUnreferenced(paths, await _referencedPhotoPaths());
 
   /// Photos still used by a meal, the import backup or an unsent capture.
   Future<Set<String>> _referencedPhotoPaths() async {
@@ -710,11 +716,11 @@ class DatabaseService {
       PhotoStore.instance.deleteOrphans(await _referencedPhotoPaths());
 
   List<Map<String, dynamic>> _loadSyncQueue() {
-    return _cachedSyncQueue ??= (Hive.box(
-      'settings_box',
-    ).get('sync_queue', defaultValue: const []) as List)
-        .map((item) => Map<String, dynamic>.from(item as Map))
-        .toList();
+    return _cachedSyncQueue ??=
+        (Hive.box('settings_box').get('sync_queue', defaultValue: const [])
+                as List)
+            .map((item) => Map<String, dynamic>.from(item as Map))
+            .toList();
   }
 
   List<Map<String, dynamic>> getSyncQueue() => [
