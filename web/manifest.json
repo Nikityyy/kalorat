@@ -7,7 +7,7 @@
     "display": "standalone",
     "background_color": "#FFFFFF",
     "theme_color": "#FFFFFF",
-    "description": "Kalorat — The System. Because tracking Kalorien requires absolute clarity. Precise nutrition tracking by Nikita Berger.",
+    "description": "Counts the calories and macros of a meal from a photo.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
