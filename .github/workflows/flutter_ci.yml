@@ -114,6 +114,8 @@ jobs:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     permissions:
       contents: write
     steps:
@@ -171,3 +173,73 @@ jobs:
             --generate-notes \
             --target "$GITHUB_SHA" \
             --latest
+
+  # — Job 4: Build the iPhone app —
+  # Not signed by Apple: SideStore signs it on the phone with the user's own
+  # Apple account. Pull requests build it too, so a change that breaks the
+  # iPhone app shows before it is merged.
+  build-ipa:
+    needs: test
+    runs-on: macos-26
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Read version
+        id: version
+        run: |
+          NAME=$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' pubspec.yaml)
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Build app
+        run: >
+          flutter build ios --release --no-codesign --build-number=${{ github.run_number }}
+          --dart-define=APP_VERSION=${{ steps.version.outputs.name }}
+          --dart-define=APP_BUILD=${{ github.run_number }}
+          --dart-define=APP_COMMIT=${{ github.sha }}
+
+      # SideStore reads from the signature which capabilities the app and its
+      # widget want, so both get one without a certificate.
+      - name: Package IPA
+        run: |
+          APP=build/ios/iphoneos/Runner.app
+          codesign --force --sign - --entitlements ios/KaloratWidget/KaloratWidget.entitlements "$APP/PlugIns/KaloratWidget.appex"
+          codesign --force --sign - --entitlements ios/Runner/Runner.entitlements "$APP"
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry kalorat.ipa Payload
+          codesign -d --entitlements - "$APP"
+          ls -lh kalorat.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kalorat-ipa
+          path: kalorat.ipa
+          retention-days: 14
+
+  # — Job 5: Add the iPhone app to the release —
+  release-ipa:
+    needs: [build-apk, build-ipa]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kalorat-ipa
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "${{ needs.build-apk.outputs.tag }}" kalorat.ipa
