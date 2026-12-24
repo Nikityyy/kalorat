@@ -33,7 +33,7 @@ struct Streak: TimelineEntry {
   }
 
   /// The day written as yyyy-MM-dd.
-  private static func day(_ text: String?, in calendar: Calendar) -> Date? {
+  static func day(_ text: String?, in calendar: Calendar) -> Date? {
     let parts = (text ?? "").split(separator: "-").compactMap { Int($0) }
     guard parts.count == 3 else { return nil }
     return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
@@ -74,6 +74,27 @@ struct Words {
         ? "Trag eine Mahlzeit ein, damit deine Serie bleibt." : "Log a meal to keep your streak."
     }
     return german ? "Trag heute deine erste Mahlzeit ein." : "Log your first meal today."
+  }
+
+  func caloriesLeft(_ calories: Calories) -> String {
+    if calories.left < 0 { return german ? "kcal über dem Ziel" : "kcal over your target" }
+    return german ? "kcal übrig" : "kcal left"
+  }
+
+  func eaten(_ calories: Calories) -> String {
+    german
+      ? "\(calories.eaten) von \(calories.target) kcal"
+      : "\(calories.eaten) of \(calories.target) kcal"
+  }
+
+  var openApp: String { german ? "Öffne Kalorat" : "Open Kalorat" }
+
+  var caloriesName: String { german ? "Kalorien" : "Calories" }
+
+  var streakName: String { german ? "Serie" : "Streak" }
+
+  var caloriesDescription: String {
+    german ? "Wie viele Kalorien heute noch übrig sind" : "How many calories you have left today"
   }
 
   var description: String {
@@ -189,7 +210,194 @@ extension View {
   }
 }
 
+/// What was eaten on the app's current day. The app saves the total and the
+/// day it belongs to; on a later day nothing has been eaten yet.
+struct Calories: TimelineEntry {
+  let date: Date
+  let eaten: Int
+  let target: Int
+  let streak: Streak
+
+  static let preview = Calories(date: Date(), eaten: 1240, target: 2100, streak: .preview)
+
+  init(date: Date, eaten: Int, target: Int, streak: Streak) {
+    self.date = date
+    self.eaten = eaten
+    self.target = target
+    self.streak = streak
+  }
+
+  init(at date: Date, from data: UserDefaults?) {
+    let calendar = Calendar(identifier: .gregorian)
+    let dayStart = data?.integer(forKey: "day_start_hour") ?? 0
+    let today = calendar.startOfDay(for: date.addingTimeInterval(TimeInterval(-dayStart * 3600)))
+    let saved = Streak.day(data?.string(forKey: "eaten_day"), in: calendar)
+
+    self.date = date
+    eaten = saved == today ? data?.integer(forKey: "eaten") ?? 0 : 0
+    target = data?.integer(forKey: "target") ?? 0
+    streak = Streak(at: date, from: data)
+  }
+
+  var left: Int { target - eaten }
+  var share: Double { target > 0 ? min(1, Double(eaten) / Double(target)) : 0 }
+}
+
+struct CaloriesProvider: TimelineProvider {
+  private var data: UserDefaults? { UserDefaults(suiteName: AppGroup.identifier) }
+
+  func placeholder(in context: Context) -> Calories { .preview }
+
+  func getSnapshot(in context: Context, completion: @escaping (Calories) -> Void) {
+    completion(context.isPreview ? .preview : Calories(at: Date(), from: data))
+  }
+
+  /// Now and the next two changes of day, as for the streak.
+  func getTimeline(in context: Context, completion: @escaping (Timeline<Calories>) -> Void) {
+    let now = Date()
+    let tomorrow = Streak.nextDay(after: now, from: data)
+    let dayAfter = Streak.nextDay(after: tomorrow, from: data)
+    let entries = [now, tomorrow, dayAfter].map { Calories(at: $0, from: data) }
+    completion(Timeline(entries: entries, policy: .atEnd))
+  }
+}
+
+struct CaloriesView: View {
+  @Environment(\.widgetFamily) private var family
+  @Environment(\.colorScheme) private var colorScheme
+  let calories: Calories
+
+  private var words: Words { calories.streak.words }
+
+  private var accent: Color {
+    guard calories.left >= 0 else { return Color(red: 0.93, green: 0.16, blue: 0.22) }
+    return colorScheme == .dark
+      ? Color(red: 0.12, green: 0.69, blue: 0.44) : Color(red: 0.06, green: 0.35, blue: 0.22)
+  }
+
+  var body: some View {
+    content
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(
+        calories.target == 0
+          ? words.openApp : "\(abs(calories.left)) \(words.caloriesLeft(calories))")
+  }
+
+  @ViewBuilder private var content: some View {
+    if #available(iOS 16.0, *), family == .accessoryCircular {
+      Gauge(value: calories.share) {
+        Text("kcal")
+      } currentValueLabel: {
+        Text(calories.target == 0 ? "–" : "\(abs(calories.left))").minimumScaleFactor(0.5)
+      }
+      .gaugeStyle(.accessoryCircular)
+      .onWidgetBackground(padding: 0)
+    } else if #available(iOS 16.0, *), family == .accessoryRectangular {
+      VStack(alignment: .leading, spacing: 2) {
+        if calories.target == 0 {
+          Text(words.openApp).font(.headline)
+        } else {
+          Text("\(abs(calories.left)) \(words.caloriesLeft(calories))")
+            .font(.headline)
+            .minimumScaleFactor(0.7)
+            .lineLimit(1)
+          Gauge(value: calories.share) { EmptyView() }
+            .gaugeStyle(.accessoryLinearCapacity)
+          Text(words.eaten(calories)).font(.caption).foregroundColor(.secondary).lineLimit(1)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .onWidgetBackground(padding: 0)
+    } else if calories.target == 0 {
+      Text(words.openApp)
+        .font(.headline)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .onWidgetBackground(padding: 16)
+    } else if family == .systemMedium {
+      HStack(spacing: 20) {
+        ring(width: 12)
+        VStack(alignment: .leading, spacing: 4) {
+          number(size: 40)
+          Text(words.caloriesLeft(calories)).font(.subheadline.weight(.medium))
+          Text(words.eaten(calories)).font(.caption).foregroundColor(.secondary)
+          streak.padding(.top, 4)
+        }
+        Spacer(minLength: 0)
+      }
+      .onWidgetBackground(padding: 16)
+    } else {
+      VStack(alignment: .leading, spacing: 0) {
+        HStack {
+          ring(width: 7).frame(width: 40, height: 40)
+          Spacer(minLength: 0)
+          streak
+        }
+        Spacer(minLength: 6)
+        number(size: 36)
+        Text(words.caloriesLeft(calories)).font(.caption).foregroundColor(.secondary).lineLimit(1)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .onWidgetBackground(padding: 16)
+    }
+  }
+
+  private func number(size: CGFloat) -> some View {
+    Text("\(abs(calories.left))")
+      .font(.system(size: size, weight: .bold))
+      .minimumScaleFactor(0.5)
+      .lineLimit(1)
+  }
+
+  private func ring(width: CGFloat) -> some View {
+    ZStack {
+      Circle().stroke(accent.opacity(0.18), lineWidth: width)
+      Circle()
+        .trim(from: 0, to: calories.share)
+        .stroke(accent, style: StrokeStyle(lineWidth: width, lineCap: .round))
+        .rotationEffect(.degrees(-90))
+    }
+    .padding(width / 2)
+  }
+
+  @ViewBuilder private var streak: some View {
+    if calories.streak.days > 0 {
+      Label {
+        Text("\(calories.streak.days)")
+      } icon: {
+        Image(systemName: calories.streak.loggedToday ? "flame.fill" : "flame")
+      }
+      .font(.caption.weight(.semibold))
+      .foregroundColor(.secondary)
+    }
+  }
+}
+
+struct CaloriesWidget: Widget {
+  private var families: [WidgetFamily] {
+    if #available(iOS 16.0, *) {
+      return [.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular]
+    }
+    return [.systemSmall, .systemMedium]
+  }
+
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "KaloratCalories", provider: CaloriesProvider()) {
+      CaloriesView(calories: $0)
+    }
+    .configurationDisplayName(Words(language: nil).caloriesName)
+    .description(Words(language: nil).caloriesDescription)
+    .supportedFamilies(families)
+  }
+}
+
 @main
+struct KaloratWidgets: WidgetBundle {
+  var body: some Widget {
+    CaloriesWidget()
+    KaloratWidget()
+  }
+}
+
 struct KaloratWidget: Widget {
   private var families: [WidgetFamily] {
     if #available(iOS 16.0, *) {
@@ -202,7 +410,7 @@ struct KaloratWidget: Widget {
     StaticConfiguration(kind: "KaloratWidget", provider: StreakProvider()) {
       StreakView(streak: $0)
     }
-    .configurationDisplayName("Kalorat")
+    .configurationDisplayName(Words(language: nil).streakName)
     .description(Words(language: nil).description)
     .supportedFamilies(families)
   }

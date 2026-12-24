@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kalorat/models/models.dart';
 import 'package:kalorat/providers/app_provider.dart';
@@ -46,6 +47,12 @@ class _MemoryDatabase extends DatabaseService {
       .toList();
 
   @override
+  List<MealModel> getMealsByDateRange(DateTime start, DateTime end) => meals
+      .values
+      .where((m) => !m.timestamp.isBefore(start) && m.timestamp.isBefore(end))
+      .toList();
+
+  @override
   Future<MealModel> saveMeal(MealModel meal) async => meals[meal.id] = meal;
 }
 
@@ -86,6 +93,41 @@ void main() {
       expect(database.meals.keys, ['logged']);
     },
   );
+
+  testWidgets('the widgets get what was eaten today', (tester) async {
+    final saved = <String, Object?>{};
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('home_widget'),
+      (call) async {
+        if (call.method == 'saveWidgetData') {
+          saved[call.arguments['id'] as String] = call.arguments['data'];
+        }
+        return true;
+      },
+    );
+    MealModel meal(String id, DateTime at, double kcal, {bool open = false}) =>
+        MealModel(
+          id: id,
+          timestamp: at,
+          photoPaths: const [],
+          calories: kcal,
+          isPending: open,
+        );
+    final now = DateTime.now();
+    final database = _MemoryDatabase()
+      ..meals['old'] = meal('old', now.subtract(const Duration(days: 1)), 900)
+      ..meals['open'] = meal('open', now, 500, open: true)
+      ..meals['one'] = meal('one', now, 400);
+
+    await AppProvider(
+      databaseService: database,
+    ).saveMeal(meal('two', now, 250.6));
+    await tester.pump();
+
+    expect(saved['eaten'], 651);
+    expect(saved['eaten_day'], now.toIso8601String().split('T').first);
+    expect(saved['streak_count'], 2);
+  });
 
   group('quick log', () {
     MealModel logged(

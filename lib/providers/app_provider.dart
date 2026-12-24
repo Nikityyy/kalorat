@@ -536,6 +536,7 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     await _databaseService.saveUser(_user!);
+    _updateWidgets();
     if (apiKey != null && _isInitialized) {
       unawaited(processOfflineQueue());
     }
@@ -806,8 +807,8 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
     _updateWidgets();
   }
 
-  /// Shows the streak on the home screen widgets. The web has none, and the
-  /// streak walks every meal.
+  /// Shows the streak and today's calories on the home screen widgets. The
+  /// web has none, and the streak walks every meal.
   void _updateWidgets() {
     if (PlatformUtils.isWeb) return;
     try {
@@ -820,6 +821,16 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
         lastDay: data.last7DaysPresence.last
             ? today
             : DateTime(today.year, today.month, today.day - 1),
+        today: today,
+        eaten:
+            getMealsByDateRange(
+                  DateTime(today.year, today.month, today.day, dayStart),
+                  DateTime(today.year, today.month, today.day + 1, dayStart),
+                )
+                .where((m) => !m.isPending)
+                .fold(0.0, (sum, m) => sum + m.calories)
+                .round(),
+        target: _user?.dailyCalorieTarget.round() ?? 0,
         dayStartHour: dayStart,
         language: language,
       );
