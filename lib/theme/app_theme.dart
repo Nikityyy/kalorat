@@ -154,14 +154,31 @@ class AppTheme {
       splashFactory: _apple ? NoSplash.splashFactory : null,
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: _QuickSlide(),
+          TargetPlatform.macOS: _QuickSlide(),
+          TargetPlatform.android: _QuickFade(),
+          TargetPlatform.windows: _QuickFade(),
+          TargetPlatform.linux: _QuickFade(),
+          TargetPlatform.fuchsia: _QuickFade(),
         },
       ),
     );
   }
+}
+
+/// The iPhone's slide with its swipe back, in less time than the 500 ms it
+/// takes by default.
+class _QuickSlide extends CupertinoPageTransitionsBuilder {
+  const _QuickSlide();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 280);
+}
+
+/// Android's transition, in less time than the 450 ms it takes by default.
+class _QuickFade extends FadeForwardsPageTransitionsBuilder {
+  const _QuickFade();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 260);
 }

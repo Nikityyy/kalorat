@@ -21,7 +21,7 @@ class TrackedComponent {
 /// progress line between them.
 class AnalysisTracker extends ChangeNotifier {
   /// How long the finished number stays on screen before the result opens.
-  static const finishHold = Duration(milliseconds: 900);
+  static const finishHold = Duration(milliseconds: 300);
 
   AnalysisStage _stage = AnalysisStage.reading;
   List<TrackedComponent> _components = const [];
