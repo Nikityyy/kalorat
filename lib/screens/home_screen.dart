@@ -564,6 +564,7 @@ class _HomeScreenState extends State<HomeScreen>
     await closed;
     _endAnalysis(provider);
     _startOver();
+    _confirmLogged(provider.getMealById(meal.id));
   }
 
   // Products and quick log ---------------------------------------------------
@@ -643,7 +644,10 @@ class _HomeScreenState extends State<HomeScreen>
         builder: (_) => MealDetailScreen(meal: meal, isNewEntry: true),
       ),
     );
-    if (mounted && provider.getMealById(meal.id) != null) _startOver();
+    final logged = provider.getMealById(meal.id);
+    if (!mounted || logged == null) return;
+    _startOver();
+    _confirmLogged(logged);
   }
 
   /// No product or no nutrition values: the user may photograph the label.
@@ -692,7 +696,7 @@ class _HomeScreenState extends State<HomeScreen>
       case QuickLogDescribe(:final text):
         await _analyzeMeal(note: text);
       case QuickLogProduct(:final product):
-        await _openProduct(product, product.code);
+        _confirmLogged(await _openProduct(product, product.code));
     }
   }
 
@@ -706,9 +710,9 @@ class _HomeScreenState extends State<HomeScreen>
     AppToast.show(context, message, kind: kind, top: _messageTop);
   }
 
-  /// Says what was logged, and takes it back.
-  void _confirmLogged(MealModel meal) {
-    if (!mounted) return;
+  /// Says what was logged, and takes it back. Null when it was not logged.
+  void _confirmLogged(MealModel? meal) {
+    if (!mounted || meal == null) return;
     final provider = context.read<AppProvider>();
     AppToast.show(
       context,
