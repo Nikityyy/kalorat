@@ -699,12 +699,16 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
 
-    final savedMeal = await _databaseService.saveMeal(meal);
-    _invalidateStatsCache(); // Invalidate on meal change
+    final saving = _databaseService.saveMeal(meal);
+    // It counts from here on; the screen does not wait for the disk.
+    _invalidateStatsCache();
+    notifyListeners();
+    final savedMeal = await saving;
 
     // Sync meal to cloud (fire-and-forget, only if not pending and not guest)
     if (!savedMeal.isPending && !(_user?.isGuest ?? true)) {
-      _syncService.syncMeal(savedMeal);
+      unawaited(_syncService.syncMeal(savedMeal));
+      notifyListeners(); // It waits to be synced.
     }
 
     // Health takes a moment to write; the screen does not wait for it.
@@ -714,8 +718,6 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
         previous: previous?.isPending == false ? previous : null,
       );
     }
-
-    notifyListeners();
   }
 
   bool get _mealsGoToHealth =>
@@ -728,8 +730,10 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> deleteMeal(String mealId) async {
     final meal = _databaseService.getMealById(mealId);
-    await _databaseService.deleteMeal(mealId);
-    _invalidateStatsCache(); // Invalidate on meal change
+    final deleting = _databaseService.deleteMeal(mealId);
+    _invalidateStatsCache();
+    notifyListeners();
+    await deleting;
 
     // Sync deletion to cloud (fire-and-forget)
     if (!(_user?.isGuest ?? true)) {
@@ -738,8 +742,6 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (_mealsGoToHealth && meal != null && !meal.isPending) {
       unawaited(_healthService.deleteMeal(meal));
     }
-
-    notifyListeners();
   }
 
   /// Logged meals the user can log again: newest first, one per name.

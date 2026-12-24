@@ -13,7 +13,7 @@ class QuietWhileHidden<T extends Listenable> extends StatefulWidget {
   const QuietWhileHidden({super.key, required this.child});
 
   /// How long after the last change a hidden page catches up.
-  static const catchUpAfter = Duration(milliseconds: 600);
+  static const catchUpAfter = Duration(milliseconds: 250);
 
   @override
   State<QuietWhileHidden<T>> createState() => _QuietWhileHiddenState<T>();
