@@ -6,18 +6,20 @@ import 'package:flutter/semantics.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
+import '../utils/haptics.dart';
 
 enum AppToastKind { info, success, error }
 
 /// A short message that never blocks: it floats at the top, covers no
 /// controls (pass [top] to keep it clear of a screen's own top buttons, or
 /// [bottom] on a screen whose content starts at the very top),
-/// disappears by itself, and goes away on a tap or an upward swipe. Only one
-/// is shown at a time. It lives in the root overlay, so it survives navigation.
+/// disappears by itself, follows the finger and goes away on a tap or a swipe
+/// to its edge. Only one is shown at a time. It lives in the root overlay, so it survives navigation.
 class AppToast {
   const AppToast._();
 
   static OverlayEntry? _entry;
+  static GlobalKey<_ToastViewState>? _view;
   static Timer? _timer;
 
   static void show(
@@ -32,23 +34,35 @@ class AppToast {
   }) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null || message.trim().isEmpty) return;
-    dismiss();
+    final before = _entry;
+    if (before != null) _remove(before);
+    switch (kind) {
+      case AppToastKind.success:
+        Haptics.success();
+      case AppToastKind.error:
+        Haptics.error();
+      case AppToastKind.info:
+        break;
+    }
 
+    final key = GlobalKey<_ToastViewState>();
     final topOffset = top ?? MediaQuery.paddingOf(context).top + 12;
     final fromBottom = top == null ? bottom : null;
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (_) => _ToastView(
+        key: key,
         message: message,
         kind: kind,
         top: topOffset,
         bottom: fromBottom,
         actionLabel: actionLabel,
         onAction: onAction,
-        onDismiss: () => _remove(entry),
+        onGone: () => _remove(entry),
       ),
     );
     _entry = entry;
+    _view = key;
     overlay.insert(entry);
     // VoiceOver reads a live region when its text changes, not when it
     // appears with its text, so the message is announced instead.
@@ -65,20 +79,18 @@ class AppToast {
           (actionLabel == null
               ? const Duration(seconds: 3)
               : const Duration(seconds: 8)),
-      () => _remove(entry),
+      () => key.currentState?.leave(),
     );
   }
 
-  static void dismiss() {
-    final entry = _entry;
-    if (entry != null) _remove(entry);
-  }
+  static void dismiss() => _view?.currentState?.leave();
 
   static void _remove(OverlayEntry entry) {
     if (_entry == entry) {
       _timer?.cancel();
       _timer = null;
       _entry = null;
+      _view = null;
     }
     if (entry.mounted) entry.remove();
   }
@@ -94,16 +106,19 @@ class _ToastView extends StatefulWidget {
   final double? bottom;
   final String? actionLabel;
   final VoidCallback? onAction;
-  final VoidCallback onDismiss;
+
+  /// Called once the toast has left the screen.
+  final VoidCallback onGone;
 
   const _ToastView({
+    super.key,
     required this.message,
     required this.kind,
     required this.top,
     required this.bottom,
     required this.actionLabel,
     required this.onAction,
-    required this.onDismiss,
+    required this.onGone,
   });
 
   @override
@@ -115,7 +130,20 @@ class _ToastViewState extends State<_ToastView>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 220),
+    reverseDuration: const Duration(milliseconds: 160),
   )..forward();
+
+  /// How far a finger has pulled the toast towards its edge.
+  double _pull = 0;
+  bool _held = false;
+  bool _leaving = false;
+
+  void leave() {
+    if (_leaving || !mounted) return;
+    setState(() => _leaving = true);
+    if (MediaQuery.disableAnimationsOf(context)) return widget.onGone();
+    _controller.reverse().whenComplete(widget.onGone);
+  }
 
   @override
   void dispose() {
@@ -175,7 +203,7 @@ class _ToastViewState extends State<_ToastView>
               const SizedBox(width: 12),
               InkWell(
                 onTap: () {
-                  widget.onDismiss();
+                  leave();
                   widget.onAction?.call();
                 },
                 borderRadius: BorderRadius.circular(8),
@@ -206,13 +234,36 @@ class _ToastViewState extends State<_ToastView>
 
     final atBottom = widget.bottom != null;
     toast = GestureDetector(
-      onTap: widget.onDismiss,
-      // Swiped away towards the edge it sits at.
+      onTap: leave,
+      onVerticalDragUpdate: (details) => setState(() {
+        _held = true;
+        final pull = _pull + details.delta.dy;
+        // Away from its edge it gives way only a little.
+        final away = atBottom ? pull < 0 : pull > 0;
+        _pull += away ? details.delta.dy * 0.2 : details.delta.dy;
+      }),
       onVerticalDragEnd: (details) {
-        final velocity = details.primaryVelocity ?? 0;
-        if (atBottom ? velocity > 0 : velocity < 0) widget.onDismiss();
+        final edge = atBottom ? 1 : -1;
+        final velocity = (details.primaryVelocity ?? 0) * edge;
+        if (velocity > 100 || _pull * edge > 24) {
+          leave();
+        } else {
+          setState(() {
+            _held = false;
+            _pull = 0;
+          });
+        }
       },
-      child: toast,
+      onVerticalDragCancel: () => setState(() {
+        _held = false;
+        _pull = 0;
+      }),
+      child: AnimatedContainer(
+        duration: Duration(milliseconds: _held ? 0 : 220),
+        curve: Curves.easeOutBack,
+        transform: Matrix4.translationValues(0, _pull, 0),
+        child: toast,
+      ),
     );
     // Announced when shown (see AppToast.show); a live region on top would
     // be read twice where screen readers do read it.
@@ -239,7 +290,7 @@ class _ToastViewState extends State<_ToastView>
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
-          child: toast,
+          child: IgnorePointer(ignoring: _leaving, child: toast),
         ),
       ),
     );

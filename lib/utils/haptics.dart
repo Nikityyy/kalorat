@@ -20,4 +20,10 @@ class Haptics {
 
   /// An action completed (photo captured).
   static void confirm() => platform.confirm();
+
+  /// Something was saved. The iPhone and Android have their own pattern.
+  static void success() => platform.success();
+
+  /// Something failed.
+  static void error() => platform.error();
 }

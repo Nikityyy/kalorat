@@ -28,3 +28,7 @@ void tick() => _play(0);
 void selection() => _play(1);
 
 void confirm() => _play(2);
+
+void success() => _play(2);
+
+void error() => _play(2);

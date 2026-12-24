@@ -7,3 +7,7 @@ void tick() => HapticFeedback.lightImpact();
 void selection() => HapticFeedback.selectionClick();
 
 void confirm() => HapticFeedback.mediumImpact();
+
+void success() => HapticFeedback.successNotification();
+
+void error() => HapticFeedback.errorNotification();
