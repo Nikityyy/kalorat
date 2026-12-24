@@ -1,7 +1,5 @@
 import 'dart:typed_data';
 
-import 'package:image/image.dart' as img;
-
 /// When a photo was taken, from the capture time its camera wrote into it.
 /// Supports both JPEG (APP1 EXIF) and Apple HEIC/HEIF (ISOBMFF `Exif` box).
 /// Null when the photo does not say (screenshots, most shared images) or says
@@ -32,26 +30,29 @@ bool isIsobmffBytes(Uint8List bytes) =>
     bytes[6] == 0x79 && // y
     bytes[7] == 0x70; // p
 
+/// Goes from segment to segment and stops where the picture itself starts.
 DateTime? _readJpegTakenAt(Uint8List bytes) {
-  final img.ExifData? exif;
-  try {
-    exif = img.decodeJpgExif(bytes);
-  } catch (_) {
-    return null;
+  final view = ByteData.sublistView(bytes);
+  var pos = 2;
+  while (pos + 4 <= bytes.length && bytes[pos] == 0xFF) {
+    final marker = bytes[pos + 1];
+    if (marker == 0xFF) {
+      pos++; // Padding.
+      continue;
+    }
+    if (marker == 0xD9 || marker == 0xDA) break;
+    final end = pos + 2 + view.getUint16(pos + 2);
+    if (end > bytes.length || end < pos + 4) break;
+    final exif = pos + 4;
+    // "Exif" and two zero bytes, then the TIFF header.
+    if (marker == 0xE1 &&
+        exif + 14 <= end &&
+        view.getUint32(exif) == 0x45786966) {
+      return _readTiffDate(view, bytes, exif + 6, end);
+    }
+    pos = end;
   }
-  if (exif == null) return null;
-
-  DateTime? read(img.IfdValue? value) =>
-      value == null ? null : parseExifDateTime(value.toString());
-
-  try {
-    final camera = exif.exifIfd;
-    return read(camera[0x9003]) ?? // DateTimeOriginal
-        read(camera[0x9004]) ?? // DateTimeDigitized
-        read(exif.imageIfd[0x0132]); // DateTime
-  } catch (_) {
-    return null;
-  }
+  return null;
 }
 
 /// Reads DateTimeOriginal / DateTimeDigitized / DateTime from an ISOBMFF

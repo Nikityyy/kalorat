@@ -1,10 +1,10 @@
 // Decodes retail barcodes (EAN-13, EAN-8, UPC-A, UPC-E) from camera frames
 // off the main thread with zxing-cpp compiled to WebAssembly.
 //
-// Messages in:  { id, bitmap, still } (ImageBitmap, transferred) or
+// Messages in:  { id, bitmap } (ImageBitmap, transferred) or
 //               { id, image: { data, width, height } } (RGBA, transferred)
-//               still: a photo rather than a camera frame; every pass is
-//               tried at once.
+//               or { id, bytes, max } (an encoded photo, read at up to max
+//               pixels; every pass is tried at once).
 // Messages out: { type: 'ready', canvas } once the decoder is loaded, then
 //               { type: 'result', id, text, format, box, aspect, ms } per
 //               frame (text is null when nothing was found). box is
@@ -60,6 +60,21 @@ function imageFromBitmap(bitmap) {
   ctx.drawImage(bitmap, 0, 0);
   bitmap.close();
   return ctx.getImageData(0, 0, w, h);
+}
+
+// Done here because decoding and resizing a phone's photo on the page
+// freezes it for a moment.
+async function imageFromPhoto(bytes, max) {
+  var full = await createImageBitmap(new Blob([bytes]), { imageOrientation: 'from-image' });
+  var scale = Math.min(1, max / Math.max(full.width, full.height));
+  if (scale === 1) return imageFromBitmap(full);
+  var small = await createImageBitmap(full, {
+    resizeWidth: Math.round(full.width * scale),
+    resizeHeight: Math.round(full.height * scale),
+    resizeQuality: 'high',
+  });
+  full.close();
+  return imageFromBitmap(small);
 }
 
 function tiltedSize(image, angle) {
@@ -213,18 +228,20 @@ async function handle(msg) {
   var points = null;
   var image = null;
   try {
-    image = msg.bitmap
+    image = msg.bytes
+      ? await imageFromPhoto(msg.bytes, msg.max)
+      : msg.bitmap
       ? imageFromBitmap(msg.bitmap)
       : new ImageData(new Uint8ClampedArray(msg.image.data), msg.image.width, msg.image.height);
     found = await read(image);
     if (found) points = corners(found);
     // Tilted passes need the frame in a canvas.
-    var angles = !msg.bitmap ? [] : msg.still ? TILTS : frame % 2 === 1 ? [TILTS[(frame >> 1) % 2]] : [];
+    var angles = msg.bytes ? TILTS : !msg.bitmap ? [] : frame % 2 === 1 ? [TILTS[(frame >> 1) % 2]] : [];
     for (var i = 0; !found && i < angles.length; i++) {
       found = await read(tilted(image, angles[i]));
       if (found && corners(found)) points = untilt(corners(found), image, angles[i]);
     }
-    if (!msg.still) frame++;
+    if (!msg.bytes) frame++;
   } catch (error) {
     self.postMessage({ type: 'error', message: String(error) });
   }

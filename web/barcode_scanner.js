@@ -283,34 +283,18 @@
 
   function decodeImage(bytes) {
     return whenReady().then(function (ok) {
-      if (!ok || !workerHasCanvas || typeof createImageBitmap !== 'function') return null;
-      return createImageBitmap(new Blob([bytes]), { imageOrientation: 'from-image' })
-        .then(function (full) {
-          var scale = Math.min(1, STILL_EDGE / Math.max(full.width, full.height));
-          if (scale === 1) return full;
-          var w = Math.round(full.width * scale);
-          var h = Math.round(full.height * scale);
-          return createImageBitmap(full, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' }).then(function (small) {
-            full.close();
-            return small;
-          });
-        })
-        .then(function (bitmap) {
-          var id = ++nextId;
-          return new Promise(function (resolve) {
-            stills[id] = resolve;
-            worker.postMessage({ id: id, bitmap: bitmap, still: true }, [bitmap]);
-            setTimeout(function () {
-              if (stills[id]) {
-                delete stills[id];
-                resolve(null);
-              }
-            }, 8000);
-          });
-        })
-        .catch(function () {
-          return null;
-        });
+      if (!ok || !workerHasCanvas) return null;
+      var id = ++nextId;
+      return new Promise(function (resolve) {
+        stills[id] = resolve;
+        worker.postMessage({ id: id, bytes: bytes, max: STILL_EDGE });
+        setTimeout(function () {
+          if (stills[id]) {
+            delete stills[id];
+            resolve(null);
+          }
+        }, 8000);
+      });
     });
   }
 
