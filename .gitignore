@@ -57,3 +57,5 @@ Thumbs.db
 Desktop.ini
 
 android/.kotlin
+/android/build/
+.dart_appdata/
