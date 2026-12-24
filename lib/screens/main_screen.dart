@@ -12,6 +12,7 @@ import 'today_screen.dart';
 import '../widgets/floating_tab_bar.dart';
 import '../utils/haptics.dart';
 import '../widgets/app_toast.dart';
+import '../widgets/common/quiet_while_hidden.dart';
 import '../widgets/common/warm_up.dart';
 import 'home/analyzing_view.dart';
 import 'home/meal_context_sheet.dart';
@@ -190,12 +191,13 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildBody(AppLocalizations l10n) {
-    final provider = context.watch<AppProvider>();
-    final hideNavigation = provider.isMealAnalysisActive;
+    final (hideNavigation, updateAvailable) = context.select(
+      (AppProvider p) => (p.isMealAnalysisActive, p.updateAvailable),
+    );
 
     // Offer the update once, as a toast that moves nothing; Settings keeps a
     // permanent Reload row until the app is updated.
-    if (provider.updateAvailable && !_updateToastShown) {
+    if (updateAvailable && !_updateToastShown) {
       _updateToastShown = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -203,7 +205,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           context,
           l10n.updateReady,
           actionLabel: l10n.reloadButton,
-          onAction: provider.performUpdate,
+          onAction: context.read<AppProvider>().performUpdate,
           duration: const Duration(seconds: 10),
           // Above the tab bar, clear of every tab's content at the top.
           bottom:
@@ -250,7 +252,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                       _VisibleTickers(
                         controller: _pageController,
                         index: i,
-                        child: _screens[i],
+                        child: QuietWhileHidden<AppProvider>(
+                          child: _screens[i],
+                        ),
                       ),
                   ],
                 ),

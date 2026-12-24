@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:ui' as ui;
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
@@ -128,6 +127,15 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
   NotificationService get notificationService => _notificationService;
   HealthService get healthService => _healthService;
 
+  Future<void>? _database;
+
+  /// Opens the database; [init] waits for it. Called ahead of it, the time
+  /// is not lost waiting for something else.
+  Future<void> openDatabase() => _database ??= Future.wait([
+    _databaseService.init(),
+    _storageService.getApiKey().then((v) => _secureApiKey = v),
+  ]);
+
   Future<void> init() async {
     WidgetsBinding.instance.addObserver(this);
     _pwaService.init();
@@ -139,11 +147,10 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
     _exportImportService = ExportImportService(_databaseService);
     _syncService = SyncService(_databaseService);
 
-    await Future.wait([
-      _databaseService.init(),
-      _offlineQueueService.isOnline().then((v) => _isOnline = v),
-      _storageService.getApiKey().then((v) => _secureApiKey = v),
-    ]);
+    // Native builds ask a server whether the phone is online, which can take
+    // seconds; the first screen does not wait for that.
+    final online = _offlineQueueService.isOnline();
+    await openDatabase();
 
     // Load user from DB
     _user = _databaseService.getUser();
@@ -161,15 +168,25 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
     // without waiting for the network. Cloud sync runs in the background.
     _isInitialized = true;
     _syncAppBadge();
+    _updateWidgets();
     notifyListeners();
     unawaited(_migratePhotoStorage());
+
+    final isOnline = await online;
+    if (isOnline != _isOnline) {
+      _isOnline = isOnline;
+      notifyListeners();
+    }
 
     // If session exists, sync from cloud in the background (fire-and-forget)
     final session = Supabase.instance.client.auth.currentSession;
     if (session != null && _isOnline) {
       // Do NOT await — let the UI appear immediately
-      _syncService
-          .syncFromCloud()
+      final user = _user;
+      // On the web Google's page comes back to a fresh start of the app: the
+      // session is there, the profile does not know it yet.
+      final justSignedIn = user != null && user.isGuest;
+      (justSignedIn ? signedIn(session.user) : _syncService.syncFromCloud())
           .then((_) async {
             _user = _databaseService.getUser(); // Refresh after background sync
             if (migrateAccurateMode && _user != null) {
@@ -215,8 +232,8 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
       }
       notifyListeners();
 
-      // Process queue when coming back online
-      if (_isOnline && wasOffline && !_isProcessingQueue) {
+      if (_isOnline && wasOffline) {
+        unawaited(_syncService.retryPending());
         await processOfflineQueue();
       }
     });
@@ -262,15 +279,41 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _resumeAndProcessQueue() async {
-    _isOnline = await _offlineQueueService.isOnline();
-    notifyListeners();
-    if (_isOnline) await processOfflineQueue();
+    final isOnline = await _offlineQueueService.isOnline();
+    if (isOnline != _isOnline) {
+      _isOnline = isOnline;
+      notifyListeners();
+    }
+    if (!_isOnline) return;
+    if (DateTime.now().difference(_lastPull) < const Duration(minutes: 5)) {
+      unawaited(_syncService.retryPending());
+      return processOfflineQueue();
+    }
+    await refresh();
+  }
+
+  DateTime _lastPull = DateTime.now();
+
+  /// Brings in what another device logged and analyses what still waits.
+  Future<void> refresh() async {
+    await Future.wait([_pullFromCloud(), processOfflineQueue()]);
+  }
+
+  Future<void> _pullFromCloud() async {
+    _lastPull = DateTime.now();
+    try {
+      await _syncService.syncFromCloud();
+      reloadFromDatabase();
+    } catch (e) {
+      AppLogger.error('AppProvider', 'Cloud refresh failed', e);
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _connectivitySubscription?.cancel();
+    _queueRetry?.cancel();
     _pwaService.dispose();
     super.dispose();
   }
@@ -338,6 +381,9 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> deleteWeight(DateTime date) async {
     await _databaseService.deleteWeight(date);
+    if (_user?.healthSyncEnabled == true && _user?.syncWeightToHealth == true) {
+      unawaited(_healthService.deleteWeight(date));
+    }
 
     // Sync deletion to cloud (fire-and-forget)
     _syncService.deleteWeightFromCloud(date);
@@ -365,31 +411,31 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// The ids of all meals waiting to sync, read from cache once per mutation.
   Set<String> mealIdsPendingSync() => _databaseService.getPendingSyncMealIds();
 
-  Future<void> loginWithSupabase({
-    required String userId,
-    required String email,
-    String? photoUrl,
-  }) async {
-    // 1. Sync FROM cloud first to check for existing profile/data
-    // This relies on the current auth session being active
+  /// Takes over the account that just signed in: its data comes down, then
+  /// what only this device has goes up.
+  Future<void> signedIn(User account) async {
     await _syncService.syncFromCloud();
-
-    // 2. Refresh local user from DB (syncFromCloud may have created/updated it)
     _user = _databaseService.getUser();
-
-    // 3. Update local user with current auth details
-    // If _user was null (fresh install, no cloud data), this creates a default user
-    // If _user exists, this updates email/photo/ID
     await updateUser(
-      supabaseUserId: userId,
-      email: email,
+      supabaseUserId: account.id,
+      email: account.email,
       isGuest: false,
-      photoUrl: photoUrl,
+      photoUrl: account.userMetadata?['avatar_url'] as String?,
     );
-
-    // 4. Force a full push to cloud to ensure everything is in sync
     await _syncService.syncToCloud();
+    reloadFromDatabase();
+  }
 
+  /// Forgets the account; what was logged stays on this device.
+  Future<void> signedOut() async {
+    final user = _user;
+    if (user != null) await saveUser(user.withoutAccount());
+  }
+
+  /// Shows what a sync changed in the database.
+  void reloadFromDatabase() {
+    _user = _databaseService.getUser();
+    _invalidateStatsCache();
     notifyListeners();
   }
 
@@ -527,15 +573,18 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  Timer? _queueRetry;
+
   Future<void> processOfflineQueue() async {
     if (_isProcessingQueue || apiKey.isEmpty) return;
 
+    _queueRetry?.cancel();
     _isProcessingQueue = true;
     _syncScreenAwake();
     notifyListeners();
 
     try {
-      await _offlineQueueService.processQueue(
+      final next = await _offlineQueueService.processQueue(
         apiKey,
         language,
         useGrams: _user?.useGramsByDefault ?? false,
@@ -554,13 +603,16 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
             _syncService.syncMeal(meal);
           }
 
-          // Sync to health platform if enabled.
-          if (_user?.healthSyncEnabled == true &&
-              _user?.syncMealsToHealth == true) {
-            await _healthService.writeMealData(meal);
-          }
+          _writeMealToHealth(meal);
         },
       );
+      if (next != null) {
+        final wait = next.difference(DateTime.now().toUtc());
+        _queueRetry = Timer(
+          wait < const Duration(seconds: 1) ? const Duration(seconds: 1) : wait,
+          processOfflineQueue,
+        );
+      }
     } finally {
       _isProcessingQueue = false;
       _syncScreenAwake();
@@ -639,8 +691,8 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     // RATE LIMIT: Max [maxMealsPerDay] meals per day
     // Only check if it's a NEW meal (not an update to an existing one)
-    final existingMeal = _databaseService.hasMeal(meal.id);
-    if (!existingMeal) {
+    final previous = _databaseService.getMealById(meal.id);
+    if (previous == null) {
       final todayMeals = _databaseService.getMealsByDate(DateTime.now());
       if (todayMeals.length >= maxMealsPerDay) {
         throw ValidationException(ValidationIssue.mealLimit);
@@ -655,23 +707,36 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
       _syncService.syncMeal(savedMeal);
     }
 
-    // Sync to health platform if enabled
-    if (_user?.healthSyncEnabled == true &&
-        _user?.syncMealsToHealth == true &&
-        !savedMeal.isPending) {
-      await _healthService.writeMealData(savedMeal);
+    // Health takes a moment to write; the screen does not wait for it.
+    if (!savedMeal.isPending) {
+      _writeMealToHealth(
+        savedMeal,
+        previous: previous?.isPending == false ? previous : null,
+      );
     }
 
     notifyListeners();
   }
 
+  bool get _mealsGoToHealth =>
+      _user?.healthSyncEnabled == true && _user?.syncMealsToHealth == true;
+
+  void _writeMealToHealth(MealModel meal, {MealModel? previous}) {
+    if (!_mealsGoToHealth) return;
+    unawaited(_healthService.writeMealData(meal, previous: previous));
+  }
+
   Future<void> deleteMeal(String mealId) async {
+    final meal = _databaseService.getMealById(mealId);
     await _databaseService.deleteMeal(mealId);
     _invalidateStatsCache(); // Invalidate on meal change
 
     // Sync deletion to cloud (fire-and-forget)
     if (!(_user?.isGuest ?? true)) {
       _syncService.deleteMealFromCloud(mealId);
+    }
+    if (_mealsGoToHealth && meal != null && !meal.isPending) {
+      unawaited(_healthService.deleteMeal(meal));
     }
 
     notifyListeners();
@@ -736,20 +801,25 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
     _statsCacheVersion++;
     _syncAppBadge();
 
-    // Sync to native home widgets. The web has none, and the streak walks
-    // every meal.
+    _updateWidgets();
+  }
+
+  /// Shows the streak on the home screen widgets. The web has none, and the
+  /// streak walks every meal.
+  void _updateWidgets() {
     if (PlatformUtils.isWeb) return;
     try {
-      final currentStreakData = streakData;
-      // Use the last element (today) to check if tracked today
-      final isTrackedToday =
-          currentStreakData.last7DaysPresence.isNotEmpty &&
-          currentStreakData.last7DaysPresence.last;
-
+      final data = streakData;
+      final dayStart = _user?.dayStartHour ?? 0;
+      final today = DateTime.now().subtract(Duration(hours: dayStart));
       WidgetService.updateWidgetData(
-        streak: currentStreakData.streak,
-        isTrackedToday: isTrackedToday,
-        weekHistoryJson: jsonEncode(currentStreakData.last7DaysPresence),
+        streak: data.streak,
+        // Not logged yet today, the streak still runs through yesterday.
+        lastDay: data.last7DaysPresence.last
+            ? today
+            : DateTime(today.year, today.month, today.day - 1),
+        dayStartHour: dayStart,
+        language: language,
       );
     } catch (e) {
       AppLogger.error('AppProvider', 'Failed to update widgets', e);
@@ -786,7 +856,7 @@ class AppProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     // Sync to health platform if enabled
     if (_user?.healthSyncEnabled == true && _user?.syncWeightToHealth == true) {
-      await _healthService.writeWeight(weight.weight, weight.date);
+      unawaited(_healthService.writeWeight(weight.weight, weight.date));
     }
 
     if (!notified) notifyListeners();

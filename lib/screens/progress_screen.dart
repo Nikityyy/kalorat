@@ -19,7 +19,7 @@ import '../widgets/me/weight_chart.dart';
 import '../widgets/me/weight_list.dart';
 import 'add_weight_screen.dart';
 import 'onboarding/onboarding_flow.dart';
-import 'settings_screen.dart';
+import 'settings/settings_screen.dart';
 
 enum _Period { week, month, year }
 
@@ -131,7 +131,7 @@ class _ProgressScreenState extends State<ProgressScreen>
         bottom: false,
         child: RefreshIndicator(
           color: AppColors.primary,
-          onRefresh: () => provider.syncService.syncFromCloud(),
+          onRefresh: provider.refresh,
           child: ListView(
             controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
@@ -311,14 +311,7 @@ class _ProgressScreenState extends State<ProgressScreen>
     final today = _logicalToday(user);
     final offset = user.dayStartHour;
     final language = provider.language;
-    final key = (
-      provider.dataVersion,
-      _period,
-      _back,
-      offset,
-      language,
-      today,
-    );
+    final key = (provider.dataVersion, _period, _back, offset, language, today);
     if (key == _cachedBucketsKey) return _cachedBuckets;
     _cachedBucketsKey = key;
 

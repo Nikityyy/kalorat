@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
@@ -34,16 +36,14 @@ void main() async {
     setUrlStrategy(null);
   }
   WidgetsFlutterBinding.ensureInitialized();
-  await WidgetService.initialize();
-
-  // Lock to portrait mode only
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
-
-  // Enable edge-to-edge for modern UI
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  // Portrait only, edge to edge. Nothing waits for these.
+  unawaited(
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]),
+  );
+  unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -53,13 +53,19 @@ void main() async {
     ),
   );
 
+  // The database opens while the account's session is restored.
+  final provider = AppProvider()..openDatabase();
+  final widgets = WidgetService.initialize();
   await Supabase.initialize(
     url: 'https://likdthixmzuugbtgrdqz.supabase.co',
     anonKey:
         'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imxpa2R0aGl4bXp1dWdidGdyZHF6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA0NjEzMTQsImV4cCI6MjA4NjAzNzMxNH0.E2pe3eIM1QsL0bs5H9-nuf3ACRWdw4vr2rvGuZNNXHQ',
   );
 
-  runApp(const KaloratApp());
+  await widgets;
+  unawaited(provider.init());
+
+  runApp(KaloratApp(provider: provider));
   WidgetsBinding.instance.addPostFrameCallback((_) => Haptics.init());
 }
 
@@ -75,8 +81,18 @@ void _hideSplashOnce() {
   WidgetsBinding.instance.addPostFrameCallback((_) => splash.hideSplash());
 }
 
+/// What the app's frame is built from; the screens follow the rest.
+typedef _Frame = ({
+  ThemeMode themeMode,
+  String language,
+  bool started,
+  bool onboarded,
+});
+
 class KaloratApp extends StatefulWidget {
-  const KaloratApp({super.key});
+  final AppProvider provider;
+
+  const KaloratApp({super.key, required this.provider});
 
   @override
   State<KaloratApp> createState() => _KaloratAppState();
@@ -119,13 +135,19 @@ class _KaloratAppState extends State<KaloratApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return KeyboardVisibilityProvider(
-      child: ChangeNotifierProvider(
-        create: (_) => AppProvider()..init(),
-        child: Consumer<AppProvider>(
-          builder: (context, provider, _) {
-            _syncPalette(provider.themeMode);
+      child: ChangeNotifierProvider.value(
+        value: widget.provider,
+        child: Selector<AppProvider, _Frame>(
+          selector: (_, provider) => (
+            themeMode: provider.themeMode,
+            language: provider.language,
+            started: provider.isInitialized,
+            onboarded: provider.isOnboardingCompleted,
+          ),
+          builder: (context, frame, _) {
+            _syncPalette(frame.themeMode);
             Widget homeWidget;
-            if (!provider.isInitialized) {
+            if (!frame.started) {
               // On the web the splash in index.html is the loading screen. A
               // second indicator here would show two during the hand-off.
               homeWidget = kIsWeb
@@ -148,12 +170,12 @@ class _KaloratAppState extends State<KaloratApp> with WidgetsBindingObserver {
                         ),
                       ),
                     );
-            } else if (provider.isOnboardingCompleted) {
+            } else if (frame.onboarded) {
               homeWidget = const MainScreen();
             } else {
               homeWidget = const OnboardingFlow();
             }
-            if (provider.isInitialized) _hideSplashOnce();
+            if (frame.started) _hideSplashOnce();
 
             return MaterialApp(
               debugShowCheckedModeBanner: false,
@@ -171,8 +193,8 @@ class _KaloratAppState extends State<KaloratApp> with WidgetsBindingObserver {
               ),
               theme: AppTheme.lightTheme,
               darkTheme: AppTheme.darkTheme,
-              themeMode: provider.themeMode,
-              locale: Locale(provider.language),
+              themeMode: frame.themeMode,
+              locale: Locale(frame.language),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
               home: homeWidget,

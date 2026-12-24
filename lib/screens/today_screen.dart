@@ -25,7 +25,7 @@ import '../widgets/today/day_ridge.dart';
 import '../widgets/today/meal_row.dart';
 import '../widgets/today/today_stats_grid.dart';
 import 'meal_detail_screen.dart';
-import 'settings_screen.dart';
+import 'settings/settings_screen.dart';
 
 /// One day: what is left, the day's climb, and the plates that made it.
 /// Opens on today; the arrows and the date step through earlier days.
@@ -391,10 +391,7 @@ class _TodayScreenState extends State<TodayScreen>
         bottom: false,
         child: RefreshIndicator(
           color: AppColors.primary,
-          onRefresh: () async {
-            await provider.syncService.syncFromCloud();
-            await provider.processOfflineQueue();
-          },
+          onRefresh: provider.refresh,
           child: CustomScrollView(
             controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
