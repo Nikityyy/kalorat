@@ -179,8 +179,8 @@ jobs:
   # Apple account. Other branches build it too, so a change that breaks the
   # iPhone app shows before it goes live.
   build-ipa:
-    needs: test
-    runs-on: macos-26
+    # The Intel Macs are free sooner than the others.
+    runs-on: macos-26-intel
     permissions:
       contents: read
     steps:
