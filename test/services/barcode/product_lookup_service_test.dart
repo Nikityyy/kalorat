@@ -241,6 +241,38 @@ void main() {
       },
     );
 
+    test('products that read the same are listed once', () async {
+      Map<String, Object> hit(String code, String name, double kcal) => {
+        'code': code,
+        'product_name': name,
+        'nutriments': {
+          'energy-kcal_100g': kcal,
+          'proteins_100g': 6,
+          'carbohydrates_100g': 57,
+          'fat_100g': 31,
+        },
+      };
+      final service = ProductLookupService(
+        cache: _MemoryCache(),
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'hits': [
+                hit('3017620422003', 'Nutella', 539),
+                hit('3017620425035', 'nutella', 539.2),
+                hit('3017620429484', 'Nutella', 541),
+              ],
+            }),
+            200,
+          ),
+        ),
+      );
+
+      final found = await service.search('nutella');
+
+      expect(found!.map((p) => p.code), ['3017620422003', '3017620429484']);
+    });
+
     test('a failed search is null, a too short one empty', () async {
       final service = ProductLookupService(
         cache: _MemoryCache(),

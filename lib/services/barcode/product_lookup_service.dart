@@ -204,7 +204,19 @@ class ProductLookupService {
             code: ProductLookupResult(ProductLookupStatus.found, product),
         }),
       );
-      return _searches[key] = products.values.toList();
+      // One product often has a code per size and country. Those that read the
+      // same in the list are shown once.
+      final seen = <Object>{};
+      return _searches[key] = [
+        for (final p in products.values)
+          if (seen.add((
+            p.name.toLowerCase(),
+            p.brand?.toLowerCase(),
+            p.unit,
+            p.caloriesPer100?.round(),
+          )))
+            p,
+      ];
     } catch (e) {
       AppLogger.warning('ProductLookup', 'Search for "$text" failed: $e');
       return null;
