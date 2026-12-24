@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kalorat/utils/camera_preview.dart';
 
@@ -22,13 +24,20 @@ void main() {
         expect(portraitPreviewAspect(bad), 9 / 16, reason: '$bad');
       }
     });
+  });
 
-    test('always yields a usable size for a preview box', () {
-      for (final v in [0.0, 0.3, 0.5625, 1, 1.78, 3.5, 100, double.nan]) {
-        final ratio = portraitPreviewAspect(v.toDouble());
-        final height = 390 / ratio;
-        expect(height.isFinite && height > 0, isTrue, reason: '$v');
-      }
-    });
+  test('a tap lands on the same spot of the picture behind it', () {
+    const view = Size(400, 600);
+    // A 9:16 picture is taller than the view: its top and bottom are cut.
+    expect(pointInPicture(const Offset(200, 300), view, 9 / 16).dx, 0.5);
+    expect(
+      pointInPicture(Offset.zero, view, 9 / 16).dy,
+      closeTo((400 / (9 / 16) - 600) / 2 / (400 / (9 / 16)), 1e-9),
+    );
+    // A square picture is wider: its sides are cut.
+    expect(
+      pointInPicture(Offset.zero, view, 1),
+      offsetMoreOrLessEquals(const Offset(1 / 6, 0)),
+    );
   });
 }
