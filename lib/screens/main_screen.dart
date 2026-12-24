@@ -5,7 +5,9 @@ import '../providers/app_provider.dart';
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../extensions/l10n_extension.dart';
+import '../services/icon_menu.dart';
 import '../theme/app_colors.dart';
+import 'add_weight_screen.dart';
 import 'home_screen.dart';
 import 'progress_screen.dart';
 import 'today_screen.dart';
@@ -92,6 +94,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     _cameraTabActive.dispose();
     _pagingLocked.dispose();
     _cameraShown.dispose();
+    _quickLogRequest.dispose();
     _dayRequest.dispose();
     _todayTabActive.dispose();
     _todayReselected.dispose();
@@ -122,6 +125,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       activeListenable: _cameraTabActive,
       pagingLock: _pagingLocked,
       cameraShown: _cameraShown,
+      quickLogRequest: _quickLogRequest,
     ),
     ProgressScreen(
       key: const ValueKey('progress'),
@@ -168,6 +172,32 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           _navigating = false;
           if (mounted && _currentIndex == index) _setActive(index);
         });
+  }
+
+  final ValueNotifier<int> _quickLogRequest = ValueNotifier(0);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final l10n = context.l10n;
+    IconMenu.show(
+      quickLog: l10n.quickLogTitle,
+      logWeight: l10n.logWeight,
+      onChosen: _onIconMenu,
+    );
+  }
+
+  void _onIconMenu(IconMenuAction action) {
+    if (!mounted) return;
+    switch (action) {
+      case IconMenuAction.quickLog:
+        if (_currentIndex != 1) _goTo(1);
+        _quickLogRequest.value++;
+      case IconMenuAction.logWeight:
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const AddWeightScreen()),
+        );
+    }
   }
 
   @override

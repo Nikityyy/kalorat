@@ -64,10 +64,14 @@ class HomeScreen extends StatefulWidget {
     this.activeListenable,
     this.pagingLock,
     this.cameraShown,
+    this.quickLogRequest,
   });
 
   /// Told whether the camera picture is on the page, and not photos.
   final ValueNotifier<bool>? cameraShown;
+
+  /// Fires when the app icon's menu asks for the quick log.
+  final Listenable? quickLogRequest;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -103,6 +107,7 @@ class _HomeScreenState extends State<HomeScreen>
   ImageProvider? _analysisPhoto;
 
   bool _isCapturing = false;
+  bool _quickLogOpen = false;
 
   /// The camera shows again to add a photo to the ones already taken.
   bool _isTakingMore = false;
@@ -117,6 +122,7 @@ class _HomeScreenState extends State<HomeScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.activeListenable?.addListener(_onTabActivity);
+    widget.quickLogRequest?.addListener(_showQuickLog);
     for (final part in [_draft, _camera, _barcodes]) {
       part.addListener(_rebuild);
     }
@@ -174,6 +180,7 @@ class _HomeScreenState extends State<HomeScreen>
     if (_isAnalyzing) context.read<AppProvider>().setMealAnalysisActive(false);
     WidgetsBinding.instance.removeObserver(this);
     widget.activeListenable?.removeListener(_onTabActivity);
+    widget.quickLogRequest?.removeListener(_showQuickLog);
     _logoTapTimer?.cancel();
     _camera.dispose();
     _barcodes.dispose();
@@ -664,18 +671,20 @@ class _HomeScreenState extends State<HomeScreen>
   /// Logs a meal without a photo: from a description, a product's name, or
   /// again from the list of meals eaten before.
   Future<void> _showQuickLog() async {
+    if (_quickLogOpen || _isAnalyzing) return;
     final provider = context.read<AppProvider>();
+    _quickLogOpen = true;
     final result = await showQuickLogSheet(
       context,
       recent: provider.recentDistinctMeals(),
       search: (query) =>
           _barcodes.lookup.search(query, language: provider.language),
-    );
+    ).whenComplete(() => _quickLogOpen = false);
     if (result == null || !mounted) return;
     switch (result) {
       case QuickLogRepeat(:final meal):
         try {
-          _confirmLogged(await provider.repeatMeal(meal), haptic: false);
+          _confirmLogged(await provider.repeatMeal(meal));
         } catch (e) {
           if (!mounted) return;
           _showMessage(errorMessage(context.l10n, e), kind: AppToastKind.error);
@@ -698,10 +707,9 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   /// Says what was logged, and takes it back.
-  void _confirmLogged(MealModel meal, {bool haptic = true}) {
+  void _confirmLogged(MealModel meal) {
     if (!mounted) return;
     final provider = context.read<AppProvider>();
-    if (haptic) Haptics.confirm();
     AppToast.show(
       context,
       context.l10n.quickLogLogged(meal.mealName),
